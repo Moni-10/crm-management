@@ -9,6 +9,7 @@ import { ThemeProvider } from '../context/ThemeContext';
 import Backup from '../pages/Backup/Backup';
 import Calendar from '../pages/Calendar/Calendar';
 import CallingDetails from '../pages/CallingDetails/CallingDetails';
+import ImportedData from '../pages/ImportedData/ImportedData';
 import CompanyTeam from '../pages/Company/CompanyTeam';
 import CompanyProfile from '../pages/Company/CompanyProfile';
 import Dashboard from '../pages/Dashboard/Dashboard';
@@ -72,6 +73,7 @@ function AppRoutes() {
                         <Route path="quotations" element={<Quotations />} />
                         <Route path="machines" element={<Machines />} />
                         <Route path="calling-details" element={<CallingDetails />} />
+                        <Route path="imported-data" element={<ImportedData />} />
                         <Route path="calendar" element={<Calendar />} />
                         <Route path="followups" element={<FollowUps />} />
                         <Route path="reports" element={<Reports />} />

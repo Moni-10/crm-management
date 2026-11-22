@@ -187,6 +187,7 @@ table { border-collapse: collapse; width: 100%; }
 .sheet-tag.tag-followup { background: var(--warning-soft); color: var(--warning); }
 .sheet-tag.tag-sales { background: var(--success-soft); color: var(--success); }
 .sheet-tag.tag-support { background: var(--info-soft); color: var(--info); }
+.sheet-tag.tag-diarycheck { background: var(--cyan-soft); color: var(--cyan); }
 .sheet-empty { text-align: center !important; padding: 40px 12px !important; color: var(--text-2); }
 .sheet-wrap.is-loading .sheet tbody { opacity: 0.55; transition: opacity 0.15s; }
 .sheet-pager {

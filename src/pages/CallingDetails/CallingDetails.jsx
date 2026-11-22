@@ -79,7 +79,7 @@ const FORM_FIELDS = [
     { key: 'machineInterest', label: 'Machine Interest' },
     { key: 'machineNumber', label: 'Machine Number' },
     { key: 'requirement', label: 'Requirement' },
-    { key: 'callType', label: 'Call Type', options: ['Visited', 'Interested', 'Not Interested', 'Final Order'] },
+    { key: 'callType', label: 'Call Type', options: ['Visited', 'Interested', 'Not Interested', 'Final Order', 'Diary Check'] },
     { key: 'handledBy', label: 'Handled By (salesperson)', list: 'call-salespersons' },
 ];
 
@@ -102,7 +102,7 @@ const HEADER_ALIASES = {
     machineInterest: ['machine interest', 'machine', 'interest', 'machine required', 'machine name'],
     requirement: ['requirement', 'requirements', 'client requirement', 'need', 'needs', 'enquiry', 'inquiry'],
     machineNumber: ['machine number', 'machine no', 'model', 'model number', 'model no', 'machine model'],
-    callType: ['call type', 'type', 'visited', 'interested', 'not interested', 'final order', 'status'],
+    callType: ['call type', 'type', 'visited', 'interested', 'not interested', 'final order', 'diary check', 'diary', 'status'],
     handledBy: ['handled by', 'salesperson', 'sales person', 'handledby'],
     notes: ['notes', 'note', 'remarks', 'remark', 'comments'],
     status: ['status'],
@@ -455,6 +455,7 @@ export default function CallingDetails() {
                     <option>Interested</option>
                     <option>Not Interested</option>
                     <option>Final Order</option>
+                    <option>Diary Check</option>
                 </select>
             </div>
 

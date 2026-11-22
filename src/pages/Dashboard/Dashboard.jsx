@@ -126,11 +126,31 @@ export default function Dashboard() {
         if (!data) return null;
         const { parties, salespersons, quotations, events } = data;
 
-        const pipeline = PIPELINE.map((step) => ({
+        // Build department lookup by salesperson name
+        const deptByName = new Map();
+        COMPANY_INFO.departments.forEach(dept => {
+            dept.employees.forEach(emp => {
+                deptByName.set(emp.name, dept.name);
+            });
+        });
+
+        // Filter quotations by department
+        const techQuotations = quotations.filter(q => deptByName.get(q.salespersonName) === 'Technical');
+        const salesQuotations = quotations.filter(q => deptByName.get(q.salespersonName) === 'Sales');
+
+        // Create pipelines for each team
+        const createPipeline = (quoteList) => PIPELINE.map((step) => ({
             ...step,
-            count: quotations.filter((q) => q.status === step.status || (step.status === 'Approved' && q.status === 'Accepted')).length
+            count: quoteList.filter((q) => q.status === step.status || (step.status === 'Approved' && q.status === 'Accepted')).length
         }));
+
+        const pipeline = createPipeline(quotations);
+        const pipelineTech = createPipeline(techQuotations);
+        const pipelineSales = createPipeline(salesQuotations);
+
         const openValue = quotations.filter((q) => q.status === 'Draft' || q.status === 'Sent').reduce((s, q) => s + q.totalAmount, 0);
+        const openValueTech = techQuotations.filter((q) => q.status === 'Draft' || q.status === 'Sent').reduce((s, q) => s + q.totalAmount, 0);
+        const openValueSales = salesQuotations.filter((q) => q.status === 'Draft' || q.status === 'Sent').reduce((s, q) => s + q.totalAmount, 0);
 
         const followUpParties = parties.filter((p) => p.partyStatus === 'Follow-up' || (p.followUpDate && p.followUpDate >= today));
         const followUpEvents = events.filter((e) => e.eventType === 'followup' && e.date >= today && e.status !== 'completed');
@@ -147,7 +167,11 @@ export default function Dashboard() {
 
         return {
             pipeline,
+            pipelineTech,
+            pipelineSales,
             openValue,
+            openValueTech,
+            openValueSales,
             reminders,
             perPerson,
             maxPerPerson: Math.max(1, ...perPerson.map((x) => x.count)),
@@ -264,6 +288,46 @@ export default function Dashboard() {
                                     </li>
                                 ))}
                             </ol>
+                        )}
+                    </div>
+                </div>
+            </div>
+
+            <div className="dash-grid">
+                <div className="col-6 card dash-card">
+                    <div className="card-head">
+                        <h3>💻 Technical Team Pipeline</h3>
+                    </div>
+                    <div className="card-body">
+                        {view.pipelineTech.reduce((s, p) => s + p.count, 0) === 0 ? (
+                            <p className="muted">No quotations from technical team yet.</p>
+                        ) : (
+                            <div className="pipeline-flow" style={{ gap: 12 }}>
+                                <div style={{ fontSize: 13, display: 'flex', justifyContent: 'space-between', paddingBottom: 8, borderBottom: '1px solid var(--border)' }}>
+                                    <span><strong>{formatCompactCurrency(view.openValueTech)}</strong> open value</span>
+                                    <span><b>{view.pipelineTech.reduce((s, p) => s + p.count, 0)}</b> quotations</span>
+                                </div>
+                                <div className="pipeline-stages" style={{ gap: 6 }}>{view.pipelineTech.map((p, index) => <div className="pipeline-stage" key={p.status} style={{ '--tone': p.tone, '--scale': '0.85', transform: 'scale(0.85)', transformOrigin: 'left' }}><span className="pipeline-step">0{index + 1}</span><div className="pipeline-stage-copy"><div><b>{p.status}</b><span>{view.pipelineTech.reduce((s, x) => s + x.count, 0) > 0 ? Math.round((p.count / view.pipelineTech.reduce((s, x) => s + x.count, 0)) * 100) : 0}%</span></div><i><span style={{ width: `${view.pipelineTech.reduce((s, x) => s + x.count, 0) > 0 ? (p.count / view.pipelineTech.reduce((s, x) => s + x.count, 0)) * 100 : 0}%` }} /></i></div><strong>{p.count}</strong></div>)}</div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+
+                <div className="col-6 card dash-card">
+                    <div className="card-head">
+                        <h3>📈 Sales Team Pipeline</h3>
+                    </div>
+                    <div className="card-body">
+                        {view.pipelineSales.reduce((s, p) => s + p.count, 0) === 0 ? (
+                            <p className="muted">No quotations from sales team yet.</p>
+                        ) : (
+                            <div className="pipeline-flow" style={{ gap: 12 }}>
+                                <div style={{ fontSize: 13, display: 'flex', justifyContent: 'space-between', paddingBottom: 8, borderBottom: '1px solid var(--border)' }}>
+                                    <span><strong>{formatCompactCurrency(view.openValueSales)}</strong> open value</span>
+                                    <span><b>{view.pipelineSales.reduce((s, p) => s + p.count, 0)}</b> quotations</span>
+                                </div>
+                                <div className="pipeline-stages" style={{ gap: 6 }}>{view.pipelineSales.map((p, index) => <div className="pipeline-stage" key={p.status} style={{ '--tone': p.tone, '--scale': '0.85', transform: 'scale(0.85)', transformOrigin: 'left' }}><span className="pipeline-step">0{index + 1}</span><div className="pipeline-stage-copy"><div><b>{p.status}</b><span>{view.pipelineSales.reduce((s, x) => s + x.count, 0) > 0 ? Math.round((p.count / view.pipelineSales.reduce((s, x) => s + x.count, 0)) * 100) : 0}%</span></div><i><span style={{ width: `${view.pipelineSales.reduce((s, x) => s + x.count, 0) > 0 ? (p.count / view.pipelineSales.reduce((s, x) => s + x.count, 0)) * 100 : 0}%` }} /></i></div><strong>{p.count}</strong></div>)}</div>
+                            </div>
                         )}
                     </div>
                 </div>

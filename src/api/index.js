@@ -66,3 +66,12 @@ export const backupApi = {
     export: () => http.get('/backup'),
     import: (data) => http.post('/backup/import', data)
 };
+
+export const importedDataApi = {
+    query: (params) => {
+        const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null));
+        return http.get(`/import-data?${qs}`);
+    },
+    import: (sheetName, rows) => http.post('/import-data/import', { sheetName, rows }),
+    deleteSheet: (sheetName) => http.delete(`/import-data/sheet/${encodeURIComponent(sheetName)}`)
+};

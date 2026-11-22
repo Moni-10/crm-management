@@ -16,6 +16,7 @@ import backupRoutes from './routes/backup.js';
 import { ensureCompanyRow, readCompany, updateCompany } from './routes/company.js';
 import crudRoutes from './routes/crud.js';
 import searchRoutes from './routes/search.js';
+import importDataRoutes from './routes/import-data.js';
 
 const app = express();
 
@@ -45,6 +46,7 @@ app.use('/api/search', searchRoutes);
 app.use('/api/activity', activityRoutes);
 app.use('/api/admin', requireAdmin, adminRoutes);
 app.use('/api/calls', callsRoutes); // paged search + fast Excel import; must come before the generic /calls/:id routes
+app.use('/api/import-data', importDataRoutes);
 app.use('/api', crudRoutes);
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
