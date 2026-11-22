@@ -7,8 +7,10 @@ import ExportButton from '../../components/bulk/ExportButton';
 import { Avatar, EmptyState, ErrorState, Field, Loading, Modal, PageHeader, useConfirm } from '../../components/ui';
 import { SALESPERSON_COLUMNS } from '../../config/columns';
 import { useLoad } from '../../hooks/useLoad';
+import { useAuth } from '../../context/AuthContext';
 import { logoFileToDataUrl } from '../../utils/image';
 import { showToast, whatsappUrl } from '../../utils/helpers';
+import { canCreate, canDelete, canEdit } from '../../utils/roleCheck';
 
 const EMPTY = { fullName: '', nickname: '', mobile: '', whatsapp: '', email: '', department: '', employeeId: '', photo: '', notes: '' };
 const SALES_DEPARTMENT_NAMES = ['Jaspal', 'Pooja', 'Aman', 'Neha Khan', 'Neha Mishra', 'Muskan', 'Rajwant', 'Renu', 'Satish', 'Swati', 'Uma'];
@@ -109,6 +111,7 @@ function SalespersonForm({ person, onClose, onSaved }) {
 
 export default function Salespersons() {
     const confirm = useConfirm();
+    const { user } = useAuth();
     const { data, loading, error, reload } = useLoad(async () => {
         const [salespersons, parties] = await Promise.all([salespersonsApi.list(), partiesApi.list()]);
         return { salespersons, parties };
@@ -156,8 +159,12 @@ export default function Salespersons() {
         <div>
             <PageHeader title="Salespersons" subtitle={salespersons ? `${salespersons.length} on the team` : ''}>
                 <ExportButton filename="salespersons" count={visible.length} getSheets={() => [{ name: 'Salespersons', columns: SALESPERSON_COLUMNS, records: visible }]} />
-                <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Bulk upload</button>
-                <button type="button" className="btn btn-primary" onClick={() => setFormPerson(true)}><Plus /> Add salesperson</button>
+                {canCreate(user) && (
+                    <>
+                        <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Bulk upload</button>
+                        <button type="button" className="btn btn-primary" onClick={() => setFormPerson(true)}><Plus /> Add salesperson</button>
+                    </>
+                )}
             </PageHeader>
 
             <section className="sales-team-roster">
@@ -206,10 +213,12 @@ export default function Salespersons() {
                                 <Link to={`/salespersons/${s.id}`} className="btn btn-sm sp-open"><PhoneCall /> Clients, machines &amp; quotations</Link>
                                 <div className="person-foot">
                                     <Link to={`/parties?salesperson=${s.id}`} className="cell-main">{count} part{count === 1 ? 'y' : 'ies'}</Link>
-                                    <div className="row-actions">
-                                        <button type="button" className="icon-btn" onClick={() => setFormPerson(s)} aria-label={`Edit ${s.fullName}`}><Pencil /></button>
-                                        <button type="button" className="icon-btn danger" onClick={() => remove(s)} aria-label={`Delete ${s.fullName}`}><Trash2 /></button>
-                                    </div>
+                                    {(canEdit(user) || canDelete(user)) && (
+                                        <div className="row-actions">
+                                            {canEdit(user) && <button type="button" className="icon-btn" onClick={() => setFormPerson(s)} aria-label={`Edit ${s.fullName}`}><Pencil /></button>}
+                                            {canDelete(user) && <button type="button" className="icon-btn danger" onClick={() => remove(s)} aria-label={`Delete ${s.fullName}`}><Trash2 /></button>}
+                                        </div>
+                                    )}
                                 </div>
                             </article>
                         );

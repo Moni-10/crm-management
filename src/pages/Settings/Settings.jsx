@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Building2, Database, Eye, EyeOff, ImagePlus, KeyRound, LogOut, Palette, ShieldAlert, Trash2, User } from 'lucide-react';
+import { Building2, Database, Eye, EyeOff, ImagePlus, KeyRound, LogOut, Palette, ShieldAlert, Trash2, User, Users as UsersIcon } from 'lucide-react';
 import { adminApi } from '../../api';
 import { Field, Modal, PageHeader, useConfirm } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
@@ -13,6 +13,7 @@ const TABS = [
     { id: 'profile', label: 'Profile', icon: User },
     { id: 'company', label: 'Company', icon: Building2, adminOnly: true },
     { id: 'security', label: 'Password', icon: KeyRound },
+    { id: 'users', label: 'Users', icon: UsersIcon, adminOnly: true },
     { id: 'preferences', label: 'Preferences', icon: Palette },
     { id: 'data', label: 'Data', icon: Database, adminOnly: true }
 ];
@@ -264,6 +265,163 @@ function PreferencesTab() {
     );
 }
 
+function UsersTab({ currentUser }) {
+    const confirm = useConfirm();
+    const [users, setUsers] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [showForm, setShowForm] = useState(false);
+    const [editingId, setEditingId] = useState(null);
+    const [form, setForm] = useState({ name: '', email: '', password: '', role: 'member' });
+    const [error, setError] = useState('');
+    const [busy, setBusy] = useState(false);
+
+    const loadUsers = () => {
+        setLoading(true);
+        adminApi.listUsers()
+            .then((r) => { setUsers(r.users); setError(''); })
+            .catch((err) => { showToast(err.message, 'error'); setError(err.message); })
+            .finally(() => setLoading(false));
+    };
+
+    useEffect(() => { loadUsers(); }, []);
+
+    const openForm = (user = null) => {
+        if (user) {
+            setForm({ name: user.name, email: user.email, password: '', role: user.role });
+            setEditingId(user.id);
+        } else {
+            setForm({ name: '', email: '', password: '', role: 'member' });
+            setEditingId(null);
+        }
+        setError('');
+        setShowForm(true);
+    };
+
+    const saveUser = async (event) => {
+        event.preventDefault();
+        setError('');
+        if (!form.name.trim() || !form.email.trim()) return setError('Name and email are required');
+        if (!editingId && !form.password) return setError('Password is required for new users');
+        if (form.password && form.password.length < 8) return setError('Password must be at least 8 characters');
+
+        setBusy(true);
+        try {
+            if (editingId) {
+                const data = { name: form.name.trim(), role: form.role };
+                await adminApi.updateUser(editingId, data);
+                if (form.password) await adminApi.resetUserPassword(editingId, form.password);
+                showToast('User updated');
+            } else {
+                await adminApi.createUser({ name: form.name.trim(), email: form.email.trim(), password: form.password, role: form.role });
+                showToast('User created');
+            }
+            setShowForm(false);
+            loadUsers();
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const deleteUser = async (user) => {
+        const ok = await confirm({
+            title: `Delete ${user.name}?`,
+            message: 'This user will no longer be able to log in.',
+            confirmLabel: 'Delete user',
+            danger: true
+        });
+        if (!ok) return;
+
+        try {
+            await adminApi.deleteUser(user.id);
+            showToast('User deleted');
+            loadUsers();
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    };
+
+    return (
+        <>
+            <SettingsCard
+                title="Manage users"
+                description="Create member accounts, change roles and reset passwords."
+                footer={<button type="button" className="btn btn-primary" onClick={() => openForm()}>+ Add user</button>}
+            >
+                {loading ? (
+                    <p className="muted">Loading users...</p>
+                ) : !users || users.length === 0 ? (
+                    <p className="muted">No users yet</p>
+                ) : (
+                    <div style={{ overflowX: 'auto' }}>
+                        <table className="table" style={{ width: '100%', marginTop: 0 }}>
+                            <thead>
+                                <tr>
+                                    <th style={{ textAlign: 'left' }}>Name</th>
+                                    <th style={{ textAlign: 'left' }}>Email</th>
+                                    <th style={{ textAlign: 'left' }}>Role</th>
+                                    <th style={{ textAlign: 'center', width: '120px' }}>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {users.map((user) => (
+                                    <tr key={user.id}>
+                                        <td style={{ textAlign: 'left' }}>{user.name}{user.id === currentUser.id && <span className="badge" style={{ marginLeft: 8 }}>You</span>}</td>
+                                        <td style={{ textAlign: 'left' }}>{user.email}</td>
+                                        <td style={{ textAlign: 'left' }}><span style={{ padding: '4px 8px', borderRadius: 4, backgroundColor: user.role === 'admin' ? 'var(--danger-light)' : 'var(--primary-light)', fontSize: '12px', fontWeight: 600 }}>{user.role === 'admin' ? 'Admin' : 'Member'}</span></td>
+                                        <td style={{ textAlign: 'center' }}>
+                                            <button type="button" className="btn btn-sm" onClick={() => openForm(user)} disabled={user.id === currentUser.id} title={user.id === currentUser.id ? 'Cannot edit yourself' : 'Edit user'}>Edit</button>
+                                            {user.id !== currentUser.id && (
+                                                <button type="button" className="btn btn-sm btn-danger" onClick={() => deleteUser(user)} style={{ marginLeft: 4 }} title="Delete user">Delete</button>
+                                            )}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </SettingsCard>
+
+            {showForm && (
+                <Modal
+                    size="sm"
+                    title={editingId ? 'Edit user' : 'Create new user'}
+                    onClose={() => setShowForm(false)}
+                    as="form"
+                    onSubmit={saveUser}
+                    footer={(
+                        <>
+                            <button type="button" className="btn" onClick={() => setShowForm(false)}>Cancel</button>
+                            <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Saving...' : 'Save user'}</button>
+                        </>
+                    )}
+                >
+                    {error && <div className="alert error" role="alert" style={{ marginBottom: 14 }}><span>{error}</span></div>}
+                    <div className="form-grid" style={{ gap: 14 }}>
+                        <Field label="Name" htmlFor="user-name" className="span-2">
+                            <input id="user-name" className="input" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                        </Field>
+                        <Field label="Email" htmlFor="user-email" className="span-2">
+                            <input id="user-email" className="input" type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} disabled={!!editingId} />
+                        </Field>
+                        <Field label="Password" htmlFor="user-password" hint={editingId ? 'Leave blank to keep current password' : ''} className="span-2">
+                            <input id="user-password" className="input" type="password" required={!editingId} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+                        </Field>
+                        <Field label="Role" htmlFor="user-role" className="span-2">
+                            <select id="user-role" className="select" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+                                <option value="member">Member (View Only)</option>
+                                <option value="admin">Admin (Full Access)</option>
+                            </select>
+                        </Field>
+                    </div>
+                </Modal>
+            )}
+        </>
+    );
+}
+
 function DataTab() {
     const confirm = useConfirm();
     const [hasData, setHasData] = useState(null);
@@ -399,6 +557,7 @@ export default function Settings() {
                     {active === 'profile' && <ProfileTab />}
                     {active === 'company' && <CompanyTab />}
                     {active === 'security' && <SecurityTab />}
+                    {active === 'users' && <UsersTab currentUser={user} />}
                     {active === 'preferences' && <PreferencesTab />}
                     {active === 'data' && <DataTab />}
                 </div>

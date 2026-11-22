@@ -1,10 +1,11 @@
 import express from 'express';
 import { randomUUID } from 'crypto';
 import { pool } from '../db/pool.js';
+import { requireAdmin } from '../auth/middleware.js';
 
 const router = express.Router();
 
-// Get imported data with search
+// Get imported data with search (read-only - allow all authenticated users)
 router.get('/', async (req, res, next) => {
     try {
         const { q, sheetName, page = 1, pageSize = 50 } = req.query;
@@ -48,8 +49,8 @@ router.get('/', async (req, res, next) => {
     }
 });
 
-// Import Excel data
-router.post('/import', async (req, res, next) => {
+// Import Excel data (admin only)
+router.post('/import', requireAdmin, async (req, res, next) => {
     try {
         const { rows, sheetName } = req.body;
 
@@ -108,8 +109,8 @@ router.get('/:id', async (req, res, next) => {
     }
 });
 
-// Delete all data for a sheet
-router.delete('/sheet/:sheetName', async (req, res, next) => {
+// Delete all data for a sheet (admin only)
+router.delete('/sheet/:sheetName', requireAdmin, async (req, res, next) => {
     try {
         const [result] = await pool.query('DELETE FROM imported_data WHERE sheet_name = ?', [req.params.sheetName]);
         res.json({ deleted: result.affectedRows, message: `Deleted data from "${req.params.sheetName}"` });

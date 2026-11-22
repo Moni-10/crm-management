@@ -59,7 +59,13 @@ export const companyApi = {
 export const adminApi = {
     dataStatus: () => http.get('/admin/data-status'),
     loadSampleData: () => http.post('/admin/sample-data', {}),
-    clearData: (password) => http.post('/admin/clear-data', { password })
+    clearData: (password) => http.post('/admin/clear-data', { password }),
+    // User management
+    listUsers: () => http.get('/admin/users'),
+    createUser: (data) => http.post('/admin/users', data),
+    updateUser: (id, data) => http.put(`/admin/users/${encodeURIComponent(id)}`, data),
+    resetUserPassword: (id, password) => http.post(`/admin/users/${encodeURIComponent(id)}/reset-password`, { password }),
+    deleteUser: (id) => http.delete(`/admin/users/${encodeURIComponent(id)}`)
 };
 
 export const backupApi = {

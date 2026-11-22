@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Download, Printer, Search, Share2, Trash2, Upload, X, Edit2, Plus } from 'lucide-react';
 import { importedDataApi } from '../../api';
+import { PrintPreviousDataReport } from './PrintPreviousDataReport';
 
 // Memoized search input - prevents re-mount on parent updates
 const SearchInput = memo(({ searchText, onSearchChange }) => {
@@ -42,6 +43,7 @@ export default function ImportedData() {
     const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
     const [showImport, setShowImport] = useState(false);
     const [showAddModal, setShowAddModal] = useState(false);
+    const [showPrint, setShowPrint] = useState(false);
     const [editingId, setEditingId] = useState(null);
     const [formData, setFormData] = useState({});
     const [formFields, setFormFields] = useState([]);
@@ -168,38 +170,25 @@ export default function ImportedData() {
         URL.revokeObjectURL(url);
     };
 
-    const handlePrint = () => {
+    const handlePrint = async () => {
         if (result.items.length === 0) {
             setNotice({ type: 'error', text: 'No data to print' });
             return;
         }
 
-        const printWindow = window.open('', '', 'height=600,width=800');
-        const html = `
-            <html><head><title>Imported Data</title>
-            <style>
-                body { font-family: Arial; }
-                table { border-collapse: collapse; width: 100%; }
-                th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
-                th { background: #f2f2f2; }
-            </style></head><body>
-            <h2>Previous Data Report</h2>
-            <table>
-                <tr><th>#</th><th>Sheet</th><th>Data</th><th>Date</th></tr>
-                ${result.items.map((item, i) => `
-                    <tr>
-                        <td>${((page - 1) * pageSize) + i + 1}</td>
-                        <td>${item.sheet_name}</td>
-                        <td>${JSON.stringify(item.data).substring(0, 50)}...</td>
-                        <td>${item.created_at.split(' ')[0]}</td>
-                    </tr>
-                `).join('')}
-            </table>
-            </body></html>
-        `;
-        printWindow.document.write(html);
-        printWindow.document.close();
-        printWindow.print();
+        try {
+            setNotice({ type: 'success', text: 'Loading all data for print...' });
+            const allData = await importedDataApi.query({
+                q: searchText.trim(),
+                sheetName: filterSheet,
+                page: 1,
+                pageSize: 10000
+            });
+            setResult(allData);
+            setTimeout(() => setShowPrint(true), 100);
+        } catch (error) {
+            setNotice({ type: 'error', text: `Could not load data: ${error.message}` });
+        }
     };
 
     const handleShare = () => {
@@ -480,6 +469,13 @@ export default function ImportedData() {
                     </div>
                 </div>
             )}
+
+            <PrintPreviousDataReport
+                visible={showPrint}
+                onClose={() => setShowPrint(false)}
+                data={result.items}
+                firstRow={(page - 1) * pageSize}
+            />
         </div>
     );
 }

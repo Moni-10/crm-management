@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { pool } from '../db/pool.js';
 import { logActivity } from '../lib/activity.js';
 import { HttpError, fromRow, generateId, nowSql, toRow } from '../lib/mapping.js';
+import { requireAdmin } from '../auth/middleware.js';
 import { callFields } from '../resources/calls.js';
 
 // Calling Data is meant to hold very large sheets, so the page never loads every row:
@@ -78,7 +79,7 @@ router.get('/query', handler(async (req, res) => {
 // The client sends large sheets in chunks; `offset` keeps reported row numbers relative to the whole sheet.
 const IMPORT_COLS = callFields.map((f) => f.col);
 
-router.post('/import', handler(async (req, res) => {
+router.post('/import', requireAdmin, handler(async (req, res) => {
     const records = req.body?.records;
     const offset = Math.max(parseInt(req.body?.offset, 10) || 0, 0);
     if (!Array.isArray(records) || records.length === 0) throw new HttpError(400, 'No records to import');

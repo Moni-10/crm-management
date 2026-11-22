@@ -7,7 +7,9 @@ import ExportButton from '../../components/bulk/ExportButton';
 import { Badge, EmptyState, ErrorState, Field, Loading, Modal, PageHeader, SearchSelect, useConfirm } from '../../components/ui';
 import { MACHINE_COLUMNS } from '../../config/columns';
 import { useLoad } from '../../hooks/useLoad';
+import { useAuth } from '../../context/AuthContext';
 import { formatDate, showToast } from '../../utils/helpers';
+import { canCreate, canDelete, canEdit } from '../../utils/roleCheck';
 
 const EMPTY = { name: '', category: '', model: '', quantity: 1, purchaseDate: '', purchaseStatus: 'Purchased', partyId: '' };
 
@@ -74,6 +76,7 @@ function MachineForm({ machine, parties, onClose, onSaved }) {
 
 export default function Machines() {
     const confirm = useConfirm();
+    const { user } = useAuth();
     const { data, loading, error, reload } = useLoad(async () => {
         const [machines, parties] = await Promise.all([machinesApi.list(), partiesApi.list()]);
         return { machines, parties };
@@ -125,8 +128,12 @@ export default function Machines() {
         <div>
             <PageHeader title="Machines" subtitle={machines ? `${machines.length} records across ${groups.length} machine types` : ''}>
                 <ExportButton filename="machines" count={visible.length} getSheets={() => [{ name: 'Machines', columns: MACHINE_COLUMNS, records: visible }]} />
-                <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Bulk upload</button>
-                <button type="button" className="btn btn-primary" onClick={() => setFormMachine(true)}><Plus /> Add machine</button>
+                {canCreate(user) && (
+                    <>
+                        <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Bulk upload</button>
+                        <button type="button" className="btn btn-primary" onClick={() => setFormMachine(true)}><Plus /> Add machine</button>
+                    </>
+                )}
             </PageHeader>
 
             <div className="toolbar">
@@ -169,8 +176,8 @@ export default function Machines() {
                                         {r.partyId ? <Link to={`/parties/${r.partyId}`}>{r.partyName}</Link> : <span className="muted">In stock</span>}
                                         <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
                                             <span className="muted" style={{ marginRight: 6 }}>x {r.quantity}</span>
-                                            <button type="button" className="icon-btn sm" onClick={() => setFormMachine(r)} aria-label={`Edit ${r.name}`}><Pencil /></button>
-                                            <button type="button" className="icon-btn sm danger" onClick={() => remove(r)} aria-label={`Delete ${r.name}`}><Trash2 /></button>
+                                            {canEdit(user) && <button type="button" className="icon-btn sm" onClick={() => setFormMachine(r)} aria-label={`Edit ${r.name}`}><Pencil /></button>}
+                                            {canDelete(user) && <button type="button" className="icon-btn sm danger" onClick={() => remove(r)} aria-label={`Delete ${r.name}`}><Trash2 /></button>}
                                         </span>
                                     </div>
                                 ))}
@@ -192,10 +199,12 @@ export default function Machines() {
                                         <td data-label="Bought by">{m.partyId ? <Link to={`/parties/${m.partyId}`}>{m.partyName}</Link> : <Badge tone="warning" plain>In stock</Badge>}</td>
                                         <td data-label="Purchased">{formatDate(m.purchaseDate) || '-'}</td>
                                         <td className="actions">
-                                            <div className="row-actions">
-                                                <button type="button" className="icon-btn" onClick={() => setFormMachine(m)} aria-label={`Edit ${m.name}`}><Pencil /></button>
-                                                <button type="button" className="icon-btn danger" onClick={() => remove(m)} aria-label={`Delete ${m.name}`}><Trash2 /></button>
-                                            </div>
+                                            {(canEdit(user) || canDelete(user)) && (
+                                                <div className="row-actions">
+                                                    {canEdit(user) && <button type="button" className="icon-btn" onClick={() => setFormMachine(m)} aria-label={`Edit ${m.name}`}><Pencil /></button>}
+                                                    {canDelete(user) && <button type="button" className="icon-btn danger" onClick={() => remove(m)} aria-label={`Delete ${m.name}`}><Trash2 /></button>}
+                                                </div>
+                                            )}
                                         </td>
                                     </tr>
                                 ))}

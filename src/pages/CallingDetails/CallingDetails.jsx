@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, Edit2, Plus, Trash2, Upload, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Edit2, Plus, Printer, Share2, Trash2, Upload, X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { callsApi, salespersonsApi } from '../../api';
+import { useAuth } from '../../context/AuthContext';
+import { canCreate, canDelete, canEdit } from '../../utils/roleCheck';
+import { PrintCallingSheet } from './PrintCallingSheet';
 
 // Calling Data is built for very large sheets: every row lives in MySQL, and the page only ever asks the
 // server for one page of results (search, filters and paging run in the database, see server/routes/calls.js).
@@ -170,11 +173,14 @@ function useDebounced(value, delay = 350) {
 }
 
 export default function CallingDetails() {
+    const { user } = useAuth();
     const [result, setResult] = useState({ items: [], total: 0, cities: [] });
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [progress, setProgress] = useState(null); // { label, done, total } while importing / exporting
     const [notice, setNotice] = useState(null); // { type: 'success' | 'error', text, details? }
+    const [showPrint, setShowPrint] = useState(false);
+    const [showShare, setShowShare] = useState(false);
 
     // Opened from the header search (?q=9876543210) or from a salesperson's page (?new=1&handledBy=Rahul).
     const [searchParams] = useSearchParams();
@@ -415,9 +421,17 @@ export default function CallingDetails() {
                 <button className="btn" onClick={handleExportExcel} disabled={busy || result.total === 0} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <Download size={18} /> Export
                 </button>
-                <button className="btn btn-primary" onClick={openNewCall} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <Plus size={18} /> New Call
+                <button className="btn" onClick={() => setShowPrint(true)} disabled={result.total === 0} style={{ display: 'flex', alignItems: 'center', gap: 8 }} title="Print calling sheet">
+                    <Printer size={18} /> Print
                 </button>
+                <button className="btn" onClick={() => setShowShare(true)} disabled={result.total === 0} style={{ display: 'flex', alignItems: 'center', gap: 8 }} title="Share calling data">
+                    <Share2 size={18} /> Share
+                </button>
+                {canCreate(user) && (
+                    <button className="btn btn-primary" onClick={openNewCall} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <Plus size={18} /> New Call
+                    </button>
+                )}
             </div>
 
             {showImport && (
@@ -533,12 +547,20 @@ export default function CallingDetails() {
                                         </td>
                                     ))}
                                     <td className="sheet-actions">
-                                        <button type="button" className="icon-btn sm" onClick={() => handleEdit(call)} title="Edit" aria-label={`Edit call with ${call.partyName}`}>
-                                            <Edit2 size={16} />
-                                        </button>
-                                        <button type="button" className="icon-btn sm danger" onClick={() => handleDelete(call)} title="Delete" aria-label={`Delete call with ${call.partyName}`}>
-                                            <Trash2 size={16} />
-                                        </button>
+                                        {(canEdit(user) || canDelete(user)) && (
+                                            <>
+                                                {canEdit(user) && (
+                                                    <button type="button" className="icon-btn sm" onClick={() => handleEdit(call)} title="Edit" aria-label={`Edit call with ${call.partyName}`}>
+                                                        <Edit2 size={16} />
+                                                    </button>
+                                                )}
+                                                {canDelete(user) && (
+                                                    <button type="button" className="icon-btn sm danger" onClick={() => handleDelete(call)} title="Delete" aria-label={`Delete call with ${call.partyName}`}>
+                                                        <Trash2 size={16} />
+                                                    </button>
+                                                )}
+                                            </>
+                                        )}
                                     </td>
                                 </tr>
                             ))
@@ -569,6 +591,47 @@ export default function CallingDetails() {
                     </div>
                 </div>
             )}
+
+            <PrintCallingSheet
+                visible={showPrint}
+                onClose={() => setShowPrint(false)}
+                data={result.items}
+                firstRow={firstRow}
+                formatDate={formatDate}
+            />
+
+            {showShare && (
+                <div style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', background: 'white', padding: 30, borderRadius: 12, boxShadow: '0 10px 40px rgba(0,0,0,0.3)', zIndex: 1001, maxWidth: '500px' }}>
+                    <h3 style={{ marginTop: 0 }}>Share Calling Data</h3>
+                    <p style={{ color: '#666', marginBottom: 20 }}>Total records: <strong>{result.total.toLocaleString()}</strong></p>
+
+                    <label style={{ display: 'block', marginBottom: 12 }}>
+                        <input type="checkbox" checked={true} disabled style={{ marginRight: 8 }} />
+                        <span>Send via Email</span>
+                    </label>
+                    <label style={{ display: 'block', marginBottom: 12 }}>
+                        <input type="checkbox" checked={true} disabled style={{ marginRight: 8 }} />
+                        <span>Generate Excel file</span>
+                    </label>
+                    <label style={{ display: 'block', marginBottom: 20 }}>
+                        <input type="checkbox" checked={true} disabled style={{ marginRight: 8 }} />
+                        <span>Include filters and search</span>
+                    </label>
+
+                    <label style={{ display: 'block', marginBottom: 20 }}>
+                        <span style={{ display: 'block', fontSize: '13px', fontWeight: 'bold', marginBottom: 6 }}>Email Address</span>
+                        <input type="email" placeholder="Enter email address" style={{ width: '100%', padding: '8px', borderRadius: 4, border: '1px solid #ddd', fontSize: '14px' }} />
+                    </label>
+
+                    <div style={{ display: 'flex', gap: 12 }}>
+                        <button className="btn btn-primary" style={{ flex: 1 }} onClick={() => { alert('Email sharing available in next update'); setShowShare(false); }}>
+                            Share via Email
+                        </button>
+                        <button className="btn" onClick={() => setShowShare(false)}>Cancel</button>
+                    </div>
+                </div>
+            )}
+            {showShare && <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.3)', zIndex: 1000 }} onClick={() => setShowShare(false)} />}
         </div>
     );
 }

@@ -6,7 +6,9 @@ import ExportButton from '../../components/bulk/ExportButton';
 import { Badge, EmptyState, ErrorState, Loading, PageHeader, SearchSelect, useConfirm } from '../../components/ui';
 import { QUOTATION_COLUMNS, QUOTATION_ITEM_COLUMNS } from '../../config/columns';
 import { useLoad } from '../../hooks/useLoad';
+import { useAuth } from '../../context/AuthContext';
 import { formatCurrency, formatDate, showToast, todayIso } from '../../utils/helpers';
+import { canCreate, canDelete, canEdit } from '../../utils/roleCheck';
 import QuotationForm, { EMPTY_ITEM, QUOTATION_STATUSES } from './QuotationForm';
 import QuotationPrintView from './QuotationPrintView';
 import ShareMenu from './ShareMenu';
@@ -32,6 +34,7 @@ const blankQuotation = (quotations) => ({
 
 export default function Quotations() {
     const confirm = useConfirm();
+    const { user } = useAuth();
     const [searchParams, setSearchParams] = useSearchParams();
     const { data, loading, error, reload } = useLoad(async () => {
         const [quotations, parties] = await Promise.all([quotationsApi.list(), partiesApi.list()]);
@@ -141,9 +144,11 @@ export default function Quotations() {
                                 }
                             ]}
                         />
-                        <button type="button" className="btn btn-primary" onClick={() => setForm({ initial: blankQuotation(quotations), editingId: null })}>
-                            <Plus /> New quotation
-                        </button>
+                        {canCreate(user) && (
+                            <button type="button" className="btn btn-primary" onClick={() => setForm({ initial: blankQuotation(quotations), editingId: null })}>
+                                <Plus /> New quotation
+                            </button>
+                        )}
                     </PageHeader>
 
                     <div className="toolbar">
@@ -200,8 +205,8 @@ export default function Quotations() {
                                                             <Printer /> Print
                                                         </button>
                                                         <ShareMenu quotation={q} onDownload={() => setPrinting({ data: q, download: true })} />
-                                                        <button type="button" className="icon-btn" onClick={() => setForm({ initial: q, editingId: q.id })} aria-label={`Edit ${q.quotationNumber}`}><Pencil /></button>
-                                                        <button type="button" className="icon-btn danger" onClick={() => remove(q)} aria-label={`Delete ${q.quotationNumber}`}><Trash2 /></button>
+                                                        {canEdit(user) && <button type="button" className="icon-btn" onClick={() => setForm({ initial: q, editingId: q.id })} aria-label={`Edit ${q.quotationNumber}`}><Pencil /></button>}
+                                                        {canDelete(user) && <button type="button" className="icon-btn danger" onClick={() => remove(q)} aria-label={`Delete ${q.quotationNumber}`}><Trash2 /></button>}
                                                     </div>
                                                 </td>
                                             </tr>

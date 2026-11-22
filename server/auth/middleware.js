@@ -31,3 +31,10 @@ export function requireAdmin(req, res, next) {
     if (req.user?.role !== 'admin') return next(new HttpError(403, 'Only an admin can do this'));
     return next();
 }
+
+export function requireMember(req, res, next) {
+    if (req.user?.role !== 'admin' && req.user?.role !== 'member') {
+        return next(new HttpError(403, 'Access denied'));
+    }
+    return next();
+}
