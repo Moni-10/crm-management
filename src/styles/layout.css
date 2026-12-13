@@ -400,4 +400,12 @@
     .profile-btn { padding: 3px; }
     .gs-kbd { display: none; }
     .gs-input { padding-right: 14px; }
+    .sidebar-footer:empty { display: none; }
+    .app-sidebar .nav { padding-bottom: 32px; }
+}
+
+/* Phones: the search box gets its own row under the buttons. */
+@media (max-width: 600px) {
+    .topbar { flex-wrap: wrap; height: auto; padding-top: 10px; padding-bottom: 10px; }
+    .gs { order: 1; flex: 1 0 100%; max-width: none; }
 }

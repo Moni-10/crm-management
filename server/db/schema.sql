@@ -177,3 +177,19 @@ CREATE TABLE IF NOT EXISTS calls (
     INDEX idx_call_party (party_name),
     INDEX idx_call_mobile (mobile)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS website_enquiries (
+    id VARCHAR(40) PRIMARY KEY,
+    sno INT NULL,
+    response VARCHAR(150) NULL,
+    enquiry_date VARCHAR(100) NULL,
+    name VARCHAR(200) NULL,
+    machine VARCHAR(255) NULL,
+    location VARCHAR(255) NULL,
+    contact_no VARCHAR(100) NULL,
+    salesperson VARCHAR(150) NULL,
+    noted TEXT NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    INDEX idx_enquiry_sno (sno)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

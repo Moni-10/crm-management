@@ -1,4 +1,4 @@
-import { Building2, CalendarDays, Cog, FileText, Phone, Users } from 'lucide-react';
+import { Building2, CalendarDays, Cog, FileText, Globe, Phone, Users } from 'lucide-react';
 
 // How each kind of search result is labelled, summarised and linked.
 // Shared by the header search dropdown and the full results page.
@@ -43,6 +43,14 @@ export const SEARCH_GROUPS = [
         title: (c) => c.partyName + (c.nickname ? ` (${c.nickname})` : ''),
         subtitle: (c) => [c.contactPerson, c.mobileNumber, c.city, c.callDate].filter(Boolean).join(' · '),
         link: (c) => `/calling-details?q=${encodeURIComponent(c.mobileNumber || c.partyName)}`
+    },
+    {
+        key: 'enquiries',
+        label: 'Website Enquiry',
+        icon: Globe,
+        title: (e) => e.name || e.contactNo || e.machine,
+        subtitle: (e) => [e.contactNo, e.machine, e.location].filter(Boolean).join(' · '),
+        link: (e) => `/website-enquiries?q=${encodeURIComponent(e.contactNo || e.machine)}`
     },
     {
         key: 'events',

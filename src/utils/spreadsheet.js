@@ -54,12 +54,13 @@ export async function readSpreadsheet(file) {
 
 const escapeCsv = (value) => (/[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
 
-// Downloads a template file: header row plus one example row.
-export function downloadCsv(filename, headers, exampleRow) {
-    const lines = [headers, exampleRow].map((cells) => cells.map((c) => escapeCsv(String(c))).join(','));
-    const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+// The byte order mark makes Excel read the file as UTF-8.
+export const csvBlob = (headers, rows) =>
+    new Blob(['\uFEFF' + [headers, ...rows].map((cells) => cells.map((c) => escapeCsv(String(c ?? ''))).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+
+export function downloadCsv(filename, headers, rows) {
     const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
+    link.href = URL.createObjectURL(csvBlob(headers, rows));
     link.download = filename;
     link.click();
     URL.revokeObjectURL(link.href);
@@ -75,7 +76,7 @@ const cellToString = (cell) => {
 
 /**
  * Turns raw rows into records using the first row as headers.
- * columns: [{ key, label, required? }] — a header matches a column by its key or its label.
+ * columns: [{ key, label, aliases?, required? }] — a header matches a column by its key, label or an alias.
  * Returns { records, rowNumbers, unknownHeaders, missingRequired }.
  */
 export function rowsToRecords(rows, columns) {
@@ -84,6 +85,7 @@ export function rowsToRecords(rows, columns) {
     for (const column of columns) {
         byHeader.set(normalize(column.key), column);
         byHeader.set(normalize(column.label), column);
+        column.aliases?.forEach((alias) => byHeader.set(normalize(alias), column));
     }
 
     const mapping = headerRow.map((header) => byHeader.get(normalize(header)) || null);

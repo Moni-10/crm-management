@@ -16,6 +16,7 @@ export const partiesApi = createResourceApi('parties');
 export const machinesApi = createResourceApi('machines');
 export const quotationsApi = createResourceApi('quotations');
 export const eventsApi = createResourceApi('events');
+export const enquiriesApi = createResourceApi('enquiries');
 // Calling Data can hold very large sheets: search/filter/paging run on the server.
 export const callsApi = {
     ...createResourceApi('calls'),
@@ -78,6 +79,12 @@ export const importedDataApi = {
         const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null));
         return http.get(`/import-data?${qs}`);
     },
-    import: (sheetName, rows) => http.post('/import-data/import', { sheetName, rows }),
+    // Unique values of one column for the Excel-style filter. -> { values: [{ value, count }], truncated }
+    distinct: (params) => {
+        const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null));
+        return http.get(`/import-data/distinct?${qs}`);
+    },
+    // options: { offset } for part of a big sheet, { append: true } to add rows to an existing sheet
+    import: (sheetName, rows, options = {}) => http.post('/import-data/import', { sheetName, rows, ...options }),
     deleteSheet: (sheetName) => http.delete(`/import-data/sheet/${encodeURIComponent(sheetName)}`)
 };

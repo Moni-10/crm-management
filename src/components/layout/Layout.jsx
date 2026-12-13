@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import {
-    BarChart3, Bell, Building2, CalendarDays, Clock, DatabaseBackup, FileText, LayoutDashboard, Mail, MapPin, Menu, Phone, Users, X, ChevronLeft, Settings, ContactRound, Upload
+    BarChart3, Bell, Building2, CalendarDays, Clock, DatabaseBackup, FileText, Globe, LayoutDashboard, Mail, MapPin, Menu, Phone, Users, X, ChevronLeft, Settings, ContactRound, Upload
 } from 'lucide-react';
 import BrandMark from './BrandMark';
 import GlobalSearch from './GlobalSearch';
@@ -60,7 +60,8 @@ const NAV_GROUPS = [
         items: [
             { to: '/parties', label: 'Parties', icon: Building2 },
             { to: '/salespersons', label: 'Salespersons', icon: Users },
-            { to: '/calling-details', label: 'Calling Data', icon: Phone }
+            { to: '/calling-details', label: 'Calling Data', icon: Phone },
+            { to: '/website-enquiries', label: 'Website Enquiry', icon: Globe }
         ]
     },
     {

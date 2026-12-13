@@ -97,7 +97,7 @@ export default function BulkUploadModal({ title, columns, onUpload, onClose, onD
                     <button
                         type="button"
                         className="btn btn-sm"
-                        onClick={() => downloadCsv(templateName, columns.map((c) => c.label), columns.map((c) => c.example ?? ''))}
+                        onClick={() => downloadCsv(templateName, columns.map((c) => c.label), [columns.map((c) => c.example ?? '')])}
                     >
                         <Download /> Download template
                     </button>

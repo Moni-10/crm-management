@@ -48,6 +48,18 @@ export const MACHINE_COLUMNS = [
     { key: 'party', exportKey: 'partyName', label: 'Party', example: 'ABC Industries' }
 ];
 
+// Labels follow the team's Excel sheet, so that sheet can be uploaded as it is.
+export const ENQUIRY_COLUMNS = [
+    { key: 'response', label: 'Response', example: 'Interested' },
+    { key: 'date', label: 'Date', example: 'website 11-12' },
+    { key: 'name', label: 'Name', example: 'Ramesh Kumar' },
+    { key: 'machine', label: 'Machines', aliases: ['Machine Name'], example: 'Slitting Machine' },
+    { key: 'location', label: 'Location', aliases: ['Loctaion'], example: 'Delhi' },
+    { key: 'contactNo', label: 'Contact No', aliases: ['Contact', 'Number', 'Mobile'], required: true, example: '9876543210' },
+    { key: 'salesperson', label: 'Sales Person Names', aliases: ['Sales Person', 'Sales Person Name', 'Names'], example: 'Pooja' },
+    { key: 'noted', label: 'Noted', aliases: ['Notes', 'Note'], example: '13-12-2026' }
+];
+
 // Export only (quotations are created through the quotation form).
 export const QUOTATION_COLUMNS = [
     { key: 'quotationNumber', label: 'Quotation No' },

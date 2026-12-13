@@ -1,7 +1,17 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Download, Printer, Search, Share2, Trash2, Upload, X, Edit2, Plus } from 'lucide-react';
 import { importedDataApi } from '../../api';
 import { PrintPreviousDataReport } from './PrintPreviousDataReport';
+import { isFilterActive } from '../../components/filters/columnFilters';
+import { FilterChips, FilterHead } from '../../components/filters/FilterHead';
+import { useColumnFilters } from '../../components/filters/useColumnFilters';
+import { cellValue, columnLabel, visibleColumns } from './columns';
+
+// Only the parts of the filters the server needs, so unchanged/empty filters don't refetch.
+const serializeFilters = (filters) => {
+    const active = Object.fromEntries(Object.entries(filters).filter(([, f]) => isFilterActive(f)));
+    return Object.keys(active).length ? JSON.stringify(active) : '';
+};
 
 // Memoized search input - prevents re-mount on parent updates
 const SearchInput = memo(({ searchText, onSearchChange }) => {
@@ -25,8 +35,9 @@ const SearchInput = memo(({ searchText, onSearchChange }) => {
     );
 });
 
+const PRINT_LIMIT = 10000;
 const PAGE_SIZES = [25, 50, 100];
-const IMPORT_CHUNK = 1000;
+const IMPORT_CHUNK = 2000;
 
 const formatDate = (value) => {
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value || '');
@@ -34,7 +45,7 @@ const formatDate = (value) => {
 };
 
 export default function ImportedData() {
-    const [result, setResult] = useState({ items: [], total: 0, sheets: [] });
+    const [result, setResult] = useState({ items: [], total: 0, sheets: [], sheetCounts: {}, columns: [] });
     const [loading, setLoading] = useState(true);
     const [notice, setNotice] = useState(null);
     const [searchText, setSearchText] = useState('');
@@ -47,34 +58,54 @@ export default function ImportedData() {
     const [editingId, setEditingId] = useState(null);
     const [formData, setFormData] = useState({});
     const [formFields, setFormFields] = useState([]);
-    const debounceRef = useRef(null);
+    const columnFilter = useColumnFilters(() => setPage(1));
+    const [reloadKey, setReloadKey] = useState(0);
+    const [loadedOnce, setLoadedOnce] = useState(false);
 
     const pageCount = Math.max(1, Math.ceil(result.total / pageSize));
+    const filtersParam = serializeFilters(columnFilter.filters);
+    const isSearching = columnFilter.activeCount > 0 || searchText.trim() !== '';
+    const columns = visibleColumns(result.columns, result.items, (c) => isFilterActive(columnFilter.filters[c]));
+    // How many files the matches come from.
+    const matchedSheets = filterSheet ? 1 : result.sheets.filter((s) => result.sheetCounts[s] > 0).length;
+    // Base query shared by the table, print and the value lists.
+    const baseQuery = useMemo(
+        () => ({ q: searchText.trim(), sheetName: filterSheet, filters: filtersParam }),
+        [searchText, filterSheet, filtersParam]
+    );
 
-    // Debounce search - only call load after user stops typing
+    // Unique values for a column's filter menu (other columns' filters applied).
+    const loadValues = useCallback((column, search) => importedDataApi.distinct({ ...baseQuery, column, search }), [baseQuery]);
+
+    const load = useCallback(() => setReloadKey((k) => k + 1), []);
+
+    // Debounce search/filters - only query after the user stops typing
     useEffect(() => {
-        if (debounceRef.current) clearTimeout(debounceRef.current);
-
+        let cancelled = false;
         const timer = setTimeout(async () => {
             setLoading(true);
             try {
-                const data = await importedDataApi.query({
-                    q: searchText.trim(),
-                    sheetName: filterSheet,
-                    page,
-                    pageSize
-                });
+                const data = await importedDataApi.query({ ...baseQuery, page, pageSize });
+                if (cancelled) return; // a newer search is already on its way
                 setResult(data);
             } catch (error) {
-                setNotice({ type: 'error', text: `Could not load data: ${error.message}` });
+                if (!cancelled) setNotice({ type: 'error', text: `Could not load data: ${error.message}` });
             } finally {
-                setLoading(false);
+                if (!cancelled) {
+                    setLoadedOnce(true);
+                    setLoading(false);
+                }
             }
         }, 400);
 
-        debounceRef.current = timer;
-        return () => clearTimeout(timer);
-    }, [searchText, filterSheet, page, pageSize]);
+        return () => { cancelled = true; clearTimeout(timer); };
+    }, [baseQuery, page, pageSize, reloadKey]);
+
+    const clearAllFilters = () => {
+        columnFilter.clear();
+        setSearchText('');
+        setPage(1);
+    };
 
     const handleImportExcel = async (e) => {
         const input = e.target;
@@ -103,11 +134,13 @@ export default function ImportedData() {
                         const uniqueSheetName = `${file.name.replace(/\.xlsx?$/i, '')}_${sheetName}`;
 
                         for (let offset = 0; offset < records.length; offset += IMPORT_CHUNK) {
+                            setNotice({ type: 'success', text: `Importing file ${fileIdx + 1} of ${files.length}: ${file.name} (${offset.toLocaleString('en-IN')} of ${records.length.toLocaleString('en-IN')} rows). Keep this page open.` });
                             try {
-                                const result = await importedDataApi.import(uniqueSheetName, records.slice(offset, offset + IMPORT_CHUNK));
+                                const result = await importedDataApi.import(uniqueSheetName, records.slice(offset, offset + IMPORT_CHUNK), { offset });
                                 totalCreated += result.created;
                             } catch (err) {
-                                errors.push(`File "${file.name}", Sheet "${sheetName}": ${err.message}`);
+                                errors.push(`File "${file.name}", Sheet "${sheetName}" stopped at row ${offset + 1}: ${err.message}. Import this file again.`);
+                                break;
                             }
                         }
                     }
@@ -178,12 +211,10 @@ export default function ImportedData() {
 
         try {
             setNotice({ type: 'success', text: 'Loading all data for print...' });
-            const allData = await importedDataApi.query({
-                q: searchText.trim(),
-                sheetName: filterSheet,
-                page: 1,
-                pageSize: 10000
-            });
+            const allData = await importedDataApi.query({ ...baseQuery, page: 1, pageSize: PRINT_LIMIT });
+            setNotice(allData.total > PRINT_LIMIT
+                ? { type: 'error', text: `Only the first ${PRINT_LIMIT.toLocaleString('en-IN')} of ${allData.total.toLocaleString('en-IN')} rows are printed. Use a filter to print fewer rows.` }
+                : null);
             setResult(allData);
             setTimeout(() => setShowPrint(true), 100);
         } catch (error) {
@@ -245,7 +276,7 @@ export default function ImportedData() {
                 }
             } else {
                 // Add new
-                await importedDataApi.import(filterSheet, [formData]);
+                await importedDataApi.import(filterSheet, [formData], { append: true });
                 setNotice({ type: 'success', text: 'New row added successfully' });
             }
             setShowAddModal(false);
@@ -271,7 +302,8 @@ export default function ImportedData() {
         }
     };
 
-    if (loading) {
+    // Full skeleton only on first load; later loads keep the inputs mounted so typing isn't interrupted.
+    if (loading && !loadedOnce) {
         return <div style={{ padding: 20 }}><div className="skeleton" style={{ height: 300 }} /></div>;
     }
 
@@ -282,7 +314,7 @@ export default function ImportedData() {
             <div style={{ marginBottom: 24 }}>
                 <h1 style={{ fontSize: 28, marginBottom: 4 }}>Previous Data</h1>
                 <p style={{ color: 'var(--text-2)', margin: 0 }}>
-                    Import Excel data • {fmt(result.total)} total records from {result.sheets.length} sheet{result.sheets.length !== 1 ? 's' : ''}
+                    Import Excel data • {fmt(result.total)} {isSearching ? 'matching' : 'total'} records from {isSearching ? `${matchedSheets} of ${result.sheets.length} files` : `${result.sheets.length} files`}
                 </p>
             </div>
 
@@ -332,30 +364,32 @@ export default function ImportedData() {
             )}
 
             <div style={{ padding: 16, background: 'var(--surface-2)', borderRadius: 10, marginBottom: 20, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
-                <SearchInput searchText={searchText} onSearchChange={setSearchText} />
-                <select className="input" value={filterSheet} onChange={(e) => { setFilterSheet(e.target.value); setSearchText(''); setPage(1); }} aria-label="Filter by sheet">
-                    <option value="">All Sheets ({result.sheets.length})</option>
-                    {result.sheets.map((sheet) => <option key={sheet} value={sheet}>{sheet}</option>)}
+                <SearchInput searchText={searchText} onSearchChange={(text) => { setSearchText(text); setPage(1); }} />
+                <select className="input" value={filterSheet} onChange={(e) => { setFilterSheet(e.target.value); setPage(1); }} aria-label="Filter by file">
+                    <option value="">All files ({result.sheets.length})</option>
+                    {result.sheets.map((sheet) => <option key={sheet} value={sheet}>{sheet} ({fmt(result.sheetCounts[sheet])})</option>)}
                 </select>
             </div>
 
+            <FilterChips filter={columnFilter} labelOf={columnLabel} searchText={searchText} onClearSearch={() => { setSearchText(''); setPage(1); }} />
+
             {/* Data Table */}
-            <div className="table-wrap">
+            <div className="table-wrap" style={{ opacity: loading ? 0.6 : 1, transition: 'opacity .15s' }}>
                 <table className="table">
-                    <thead>
-                        <tr>
-                            <th style={{ width: '50px' }}>#</th>
-                            {result.items.length > 0 && Object.keys(result.items[0].data).map((field) => (
-                                <th key={field} style={{ minWidth: '120px' }}>{field}</th>
-                            ))}
-                            <th style={{ width: '80px', textAlign: 'center' }}>Actions</th>
-                        </tr>
-                    </thead>
+                    <FilterHead
+                        columns={columns.map((key) => ({ key, label: columnLabel(key) }))}
+                        filter={columnFilter}
+                        loadValues={loadValues}
+                        before={[<th key="no" style={{ width: 50 }}>#</th>]}
+                        after={[<th key="file" style={{ minWidth: 150 }}>File</th>, <th key="actions" style={{ width: 80, textAlign: 'center' }}>Actions</th>]}
+                    />
                     <tbody>
                         {result.items.length === 0 ? (
                             <tr>
-                                <td colSpan="10" style={{ textAlign: 'center', padding: '40px 12px', color: 'var(--text-2)' }}>
-                                    No data found. Import Excel to get started.
+                                <td colSpan={columns.length + 3} style={{ textAlign: 'center', padding: '40px 12px', color: 'var(--text-2)' }}>
+                                    {isSearching
+                                        ? <>No rows match these filters. <button type="button" className="btn" onClick={clearAllFilters} style={{ marginLeft: 8 }}>Clear filters</button></>
+                                        : 'No data found. Import Excel to get started.'}
                                 </td>
                             </tr>
                         ) : (
@@ -364,12 +398,13 @@ export default function ImportedData() {
                                     <td style={{ width: '50px', fontVariantNumeric: 'tabular-nums', fontSize: 13 }}>
                                         {((page - 1) * pageSize) + index + 1}
                                     </td>
-                                    {Object.keys(result.items[0].data).map((field) => (
+                                    {columns.map((field) => (
                                         <td key={`${item.id}-${field}`} style={{ fontSize: 13, color: 'var(--text-2)', maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                            {String(item.data[field] || '—')}
+                                            {String(cellValue(item.data, field) || '—')}
                                         </td>
                                     ))}
-                                    <td style={{ textAlign: 'center', display: 'flex', gap: 4, justifyContent: 'center' }}>
+                                    <td style={{ fontSize: 12, color: 'var(--text-3)', maxWidth: '200px', overflowWrap: 'anywhere' }}>{item.sheet_name}</td>
+                                    <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
                                         <button type="button" className="icon-btn sm" onClick={() => openEditModal(item)} title="Edit">
                                             <Edit2 size={16} />
                                         </button>
@@ -472,7 +507,7 @@ export default function ImportedData() {
 
             <PrintPreviousDataReport
                 visible={showPrint}
-                onClose={() => setShowPrint(false)}
+                onClose={() => { setShowPrint(false); load(); }}
                 data={result.items}
                 firstRow={(page - 1) * pageSize}
             />

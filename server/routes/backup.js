@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { requireAdmin } from '../auth/middleware.js';
 import { logActivity } from '../lib/activity.js';
 import { resources } from '../resources/index.js';
 
@@ -18,8 +19,8 @@ router.get('/', async (req, res, next) => {
     }
 });
 
-// Import: records are upserted by id, so importing the same file twice is safe.
-router.post('/import', async (req, res, next) => {
+// Import (admin only, it overwrites records): records are upserted by id, so importing the same file twice is safe.
+router.post('/import', requireAdmin, async (req, res, next) => {
     try {
         const payload = req.body || {};
         const summary = {};

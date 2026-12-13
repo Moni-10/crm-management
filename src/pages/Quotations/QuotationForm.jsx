@@ -83,7 +83,7 @@ export default function QuotationForm({ initial, parties, editing, onSave, onCan
             <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
                 <div className="card">
                     <div className="card-head"><h3>Quotation details</h3></div>
-                    <div className="card-body form-grid" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+                    <div className="card-body form-grid form-grid-4">
                         <Field label="Quotation number" required error={errors.quotationNumber} htmlFor="q-number">
                             <input id="q-number" className="input" value={form.quotationNumber} onChange={set('quotationNumber')} />
                         </Field>

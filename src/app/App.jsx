@@ -24,6 +24,7 @@ import Salespersons from '../pages/Salespersons/Salespersons';
 import SalespersonDetail from '../pages/Salespersons/SalespersonDetail';
 import Search from '../pages/Search/Search';
 import Settings from '../pages/Settings/Settings';
+import WebsiteEnquiries from '../pages/WebsiteEnquiries/WebsiteEnquiries';
 
 const centered = {
     display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center',
@@ -73,6 +74,7 @@ function AppRoutes() {
                         <Route path="quotations" element={<Quotations />} />
                         <Route path="machines" element={<Machines />} />
                         <Route path="calling-details" element={<CallingDetails />} />
+                        <Route path="website-enquiries" element={<WebsiteEnquiries />} />
                         <Route path="imported-data" element={<ImportedData />} />
                         <Route path="calendar" element={<Calendar />} />
                         <Route path="followups" element={<FollowUps />} />

@@ -6,6 +6,7 @@ import express from 'express';
 import { config } from './config.js';
 import { migrate } from './db/migrate.js';
 import { pool } from './db/pool.js';
+import { warmImportedData } from './lib/imported-data.js';
 import { ensureAdminUser } from './auth/users.js';
 import { requireAdmin, requireAuth } from './auth/middleware.js';
 import activityRoutes from './routes/activity.js';
@@ -75,6 +76,7 @@ try {
     await ensureCompanyRow();
     app.listen(config.port, () => {
         console.log(`API ready on http://localhost:${config.port} (database: ${config.db.database})`);
+        warmImportedData();
     });
 } catch (error) {
     console.error('Could not start the API. Is MySQL running and is .env correct?');
