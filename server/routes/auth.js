@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireAuth } from '../auth/middleware.js';
+import { requireAdmin, requireAuth } from '../auth/middleware.js';
 import { verifyPassword } from '../auth/password.js';
 import { signToken } from '../auth/token.js';
 import { findUserByEmail, findUserById, publicUser, updatePassword } from '../auth/users.js';
@@ -61,6 +61,25 @@ router.put('/profile', requireAuth, async (req, res, next) => {
         const name = String(req.body?.name || '').trim();
         if (!name) throw new HttpError(400, 'Name is required');
         await pool.query('UPDATE users SET name = ?, updated_at = ? WHERE id = ?', [name, nowSql(), req.user.id]);
+        res.json({ user: publicUser(await findUserById(req.user.id)) });
+    } catch (error) {
+        next(error);
+    }
+});
+
+// Changes the admin's own login email. Needs the current password, like a password change.
+router.post('/change-email', requireAuth, requireAdmin, async (req, res, next) => {
+    try {
+        const email = String(req.body?.email || '').trim().toLowerCase();
+        const currentPassword = String(req.body?.currentPassword || '');
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 150) throw new HttpError(400, 'Enter a valid email address');
+        if (!currentPassword || !(await verifyPassword(currentPassword, req.user.password_hash))) {
+            throw new HttpError(400, 'Your current password is not correct');
+        }
+        const existing = await findUserByEmail(email);
+        if (existing && existing.id !== req.user.id) throw new HttpError(409, 'A user with this email already exists');
+
+        await pool.query('UPDATE users SET email = ?, updated_at = ? WHERE id = ?', [email, nowSql(), req.user.id]);
         res.json({ user: publicUser(await findUserById(req.user.id)) });
     } catch (error) {
         next(error);

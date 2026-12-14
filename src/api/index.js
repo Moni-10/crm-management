@@ -48,6 +48,7 @@ export const authApi = {
     login: (email, password) => http.post('/auth/login', { email, password }, { auth: false }),
     me: () => http.get('/auth/me'),
     updateProfile: (name) => http.put('/auth/profile', { name }),
+    changeEmail: (email, currentPassword) => http.post('/auth/change-email', { email, currentPassword }),
     changePassword: (currentPassword, newPassword) => http.post('/auth/change-password', { currentPassword, newPassword })
 };
 

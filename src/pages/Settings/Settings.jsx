@@ -83,8 +83,54 @@ function ProfileTab() {
                 <Field label="Role" htmlFor="pf-role">
                     <input id="pf-role" className="input" value={user.role === 'admin' ? 'Admin' : user.role} readOnly />
                 </Field>
-                <Field label="Email" htmlFor="pf-email" hint="Ask an admin if this needs to change." className="span-2">
-                    <input id="pf-email" className="input" value={user.email} readOnly />
+                {user.role !== 'admin' && (
+                    <Field label="Email" htmlFor="pf-email" hint="Ask an admin if this needs to change." className="span-2">
+                        <input id="pf-email" className="input" value={user.email} readOnly />
+                    </Field>
+                )}
+            </div>
+        </SettingsCard>
+    );
+}
+
+function EmailCard() {
+    const { user, changeEmail } = useAuth();
+    const [email, setEmail] = useState(user.email);
+    const [password, setPassword] = useState('');
+    const [error, setError] = useState('');
+    const [busy, setBusy] = useState(false);
+    const changed = email.trim().toLowerCase() !== user.email;
+
+    const save = async (event) => {
+        event.preventDefault();
+        setError('');
+        setBusy(true);
+        try {
+            await changeEmail(email.trim(), password);
+            setEmail(email.trim().toLowerCase());
+            setPassword('');
+            showToast('Email changed. Use it the next time you log in');
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <SettingsCard
+            title="Login email"
+            description="The email you log in with. Enter your current password to change it."
+            onSubmit={save}
+            footer={<button type="submit" className="btn btn-primary" disabled={busy || !changed || !password}>{busy ? 'Saving...' : 'Change email'}</button>}
+        >
+            {error && <div className="alert error" role="alert" style={{ marginBottom: 16 }}><span>{error}</span></div>}
+            <div className="form-grid">
+                <Field label="Email" htmlFor="em-email" required>
+                    <input id="em-email" className="input" type="email" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+                </Field>
+                <Field label="Current password" htmlFor="em-password" required>
+                    <PasswordInput id="em-password" value={password} onChange={setPassword} autoComplete="current-password" />
                 </Field>
             </div>
         </SettingsCard>
@@ -555,6 +601,7 @@ export default function Settings() {
                 </nav>
                 <div className="settings-content" key={active}>
                     {active === 'profile' && <ProfileTab />}
+                    {active === 'profile' && user.role === 'admin' && <EmailCard />}
                     {active === 'company' && <CompanyTab />}
                     {active === 'security' && <SecurityTab />}
                     {active === 'users' && <UsersTab currentUser={user} />}

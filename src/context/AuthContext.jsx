@@ -51,6 +51,11 @@ export function AuthProvider({ children }) {
         setUser(me);
     }, []);
 
+    const changeEmail = useCallback(async (email, currentPassword) => {
+        const { user: me } = await authApi.changeEmail(email, currentPassword);
+        setUser(me);
+    }, []);
+
     const changePassword = useCallback(async (currentPassword, newPassword) => {
         const { token, user: me } = await authApi.changePassword(currentPassword, newPassword);
         tokenStore.set(token); // the old token stops working once the password changes
@@ -58,8 +63,8 @@ export function AuthProvider({ children }) {
     }, []);
 
     const value = useMemo(
-        () => ({ user, status, login, logout, updateName, changePassword }),
-        [user, status, login, logout, updateName, changePassword]
+        () => ({ user, status, login, logout, updateName, changeEmail, changePassword }),
+        [user, status, login, logout, updateName, changeEmail, changePassword]
     );
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
