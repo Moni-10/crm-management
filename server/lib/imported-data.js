@@ -40,7 +40,7 @@ const sheets = new Map(); // sheet name -> Promise<{ rows, keys, columns }>
 // One pass over the table: far quicker than using the sheet index, which looks up every row separately.
 async function readSheets(names) {
     const [found] = await pool.query(
-        'SELECT id, sheet_name, row_number, data FROM imported_data IGNORE INDEX (idx_sheet) WHERE sheet_name IN (?)',
+        'SELECT id, sheet_name, `row_number`, data FROM imported_data IGNORE INDEX (idx_sheet) WHERE sheet_name IN (?)',
         [names]
     );
     const bySheet = new Map(names.map((name) => [name, []]));

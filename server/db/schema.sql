@@ -133,6 +133,18 @@ CREATE TABLE IF NOT EXISTS users (
     UNIQUE KEY uq_user_email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Rows of the Excel sheets imported in Previous Data. `data` is JSON kept as text: a JSON column would reorder the sheet's columns.
+CREATE TABLE IF NOT EXISTS imported_data (
+    id VARCHAR(40) PRIMARY KEY,
+    sheet_name VARCHAR(300) NOT NULL,
+    `row_number` INT NOT NULL,
+    data LONGTEXT NOT NULL,
+    search_text LONGTEXT NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    INDEX idx_sheet (sheet_name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- Roles made in Settings > Roles. users.role holds the id. "admin" is built in and not stored here.
 CREATE TABLE IF NOT EXISTS access_roles (
     id VARCHAR(20) PRIMARY KEY,

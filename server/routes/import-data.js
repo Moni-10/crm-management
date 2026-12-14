@@ -62,7 +62,7 @@ router.post('/import', requireAdmin, async (req, res, next) => {
 
         let start = offset;
         if (append) {
-            const [[{ last }]] = await conn.query('SELECT COALESCE(MAX(row_number), 0) AS last FROM imported_data WHERE sheet_name = ?', [sheetName]);
+            const [[{ last }]] = await conn.query('SELECT COALESCE(MAX(`row_number`), 0) AS last FROM imported_data WHERE sheet_name = ?', [sheetName]);
             start = last;
         } else if (offset === 0) {
             await conn.query('DELETE FROM imported_data WHERE sheet_name = ?', [sheetName]);
@@ -75,7 +75,7 @@ router.post('/import', requireAdmin, async (req, res, next) => {
         ]);
         for (let i = 0; i < values.length; i += INSERT_BATCH) {
             await conn.query(
-                'INSERT INTO imported_data (id, sheet_name, row_number, data, search_text, created_at, updated_at) VALUES ?',
+                'INSERT INTO imported_data (id, sheet_name, `row_number`, data, search_text, created_at, updated_at) VALUES ?',
                 [values.slice(i, i + INSERT_BATCH)]
             );
         }
