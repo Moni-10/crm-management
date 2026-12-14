@@ -2,8 +2,10 @@ import { useRef, useState } from 'react';
 import { Download, HardDriveDownload, History, Upload } from 'lucide-react';
 import { backupApi } from '../../api';
 import { PageHeader } from '../../components/ui';
+import { useAuth } from '../../context/AuthContext';
 import { readLegacyBrowserData } from '../../utils/legacyBrowserData';
 import { showToast } from '../../utils/helpers';
+import { isAdmin } from '../../utils/roleCheck';
 
 const summarize = (summary) =>
     Object.entries(summary)
@@ -22,6 +24,7 @@ function ActionCard({ icon: Icon, title, children }) {
 }
 
 export default function Backup() {
+    const { user } = useAuth();
     const fileInput = useRef(null);
     const [busy, setBusy] = useState(false);
     const [result, setResult] = useState('');
@@ -82,16 +85,16 @@ export default function Backup() {
                     <div><button type="button" className="btn btn-primary" onClick={downloadBackup}><Download /> Download backup</button></div>
                 </ActionCard>
 
-                <ActionCard icon={Upload} title="Restore">
+                {isAdmin(user) && <ActionCard icon={Upload} title="Restore">
                     <p>Load a backup file. Records with the same ID are updated, so restoring twice is safe.</p>
                     <input ref={fileInput} type="file" accept=".json" aria-label="Backup file" />
                     <div><button type="button" className="btn" onClick={restoreFile} disabled={busy}>Restore from file</button></div>
-                </ActionCard>
+                </ActionCard>}
 
-                <ActionCard icon={History} title="Move old browser data">
+                {isAdmin(user) && <ActionCard icon={History} title="Move old browser data">
                     <p>Earlier versions saved data only inside the browser. Open this page in that same browser to copy it into MySQL (safe to repeat).</p>
                     <div><button type="button" className="btn" onClick={importFromBrowser} disabled={busy}>Import from this browser</button></div>
-                </ActionCard>
+                </ActionCard>}
             </div>
 
             {result && <div className="alert success" role="status" style={{ marginTop: 20 }}><span>{result}</span></div>}

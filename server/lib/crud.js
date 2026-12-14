@@ -56,7 +56,7 @@ export function createCrud({ table, fields, selectSql, orderBy = 't.created_at',
         decorate,
 
         // Creates each row on its own so one bad row does not block the rest.
-        async bulkCreate(records) {
+        async bulkCreate(records, { createdBy = null } = {}) {
             const prepared = prepareImport
                 ? await prepareImport(records)
                 : records.map((record) => ({ record }));
@@ -64,7 +64,7 @@ export function createCrud({ table, fields, selectSql, orderBy = 't.created_at',
             for (const [index, entry] of prepared.entries()) {
                 try {
                     if (entry.error) throw new HttpError(400, entry.error);
-                    await this.create(entry.record, { silent: true });
+                    await this.create(entry.record, { silent: true, createdBy });
                     result.created += 1;
                 } catch (error) {
                     result.failed += 1;
@@ -100,7 +100,8 @@ export function createCrud({ table, fields, selectSql, orderBy = 't.created_at',
 
         get,
 
-        async create(body, { silent = false } = {}) {
+        // createdBy comes from the login (or a backup file), never from the request body.
+        async create(body, { silent = false, createdBy = null } = {}) {
             const id = body.id || generateId();
             const row = toRow(fields, body);
             for (const field of fields) {
@@ -111,6 +112,7 @@ export function createCrud({ table, fields, selectSql, orderBy = 't.created_at',
                 await conn.query(`INSERT INTO \`${table}\` SET ?`, [{
                     id,
                     ...row,
+                    ...(createdBy ? { created_by: createdBy } : {}),
                     created_at: isoToSql(body.createdAt) ?? now,
                     updated_at: now
                 }]);

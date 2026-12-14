@@ -1,6 +1,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Download, Printer, Search, Share2, Trash2, Upload, X, Edit2, Plus } from 'lucide-react';
 import { importedDataApi } from '../../api';
+import { useAuth } from '../../context/AuthContext';
+import { isAdmin } from '../../utils/roleCheck';
 import { PrintPreviousDataReport } from './PrintPreviousDataReport';
 import { isFilterActive } from '../../components/filters/columnFilters';
 import { FilterChips, FilterHead } from '../../components/filters/FilterHead';
@@ -67,6 +69,7 @@ const formatDate = (value) => {
 };
 
 export default function ImportedData() {
+    const { user } = useAuth();
     const [result, setResult] = useState({ items: [], total: 0, sheets: [], sheetCounts: {}, columns: [] });
     const [loading, setLoading] = useState(true);
     const [notice, setNotice] = useState(null);
@@ -362,12 +365,12 @@ export default function ImportedData() {
             )}
 
             <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
-                <button className="btn" onClick={() => setShowImport(!showImport)} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                {isAdmin(user) && <button className="btn" onClick={() => setShowImport(!showImport)} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <Upload size={18} /> Import Excel
-                </button>
-                <button className="btn" onClick={openAddModal} disabled={result.sheets.length === 0} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                </button>}
+                {isAdmin(user) && <button className="btn" onClick={openAddModal} disabled={result.sheets.length === 0} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <Plus size={18} /> Add New
-                </button>
+                </button>}
                 <button className="btn" onClick={handleExportCSV} disabled={result.items.length === 0} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <Download size={18} /> Download CSV
                 </button>
@@ -434,12 +437,12 @@ export default function ImportedData() {
                                     ))}
                                     <td style={{ fontSize: 12, color: 'var(--text-3)', maxWidth: '200px', overflowWrap: 'anywhere' }}>{item.sheet_name}</td>
                                     <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
-                                        <button type="button" className="icon-btn sm" onClick={() => openEditModal(item)} title="Edit">
+                                        {isAdmin(user) && <button type="button" className="icon-btn sm" onClick={() => openEditModal(item)} title="Edit">
                                             <Edit2 size={16} />
-                                        </button>
-                                        <button type="button" className="icon-btn sm danger" onClick={() => handleDeleteRow(item.id)} title="Delete">
+                                        </button>}
+                                        {isAdmin(user) && <button type="button" className="icon-btn sm danger" onClick={() => handleDeleteRow(item.id)} title="Delete">
                                             <Trash2 size={16} />
-                                        </button>
+                                        </button>}
                                     </td>
                                 </tr>
                             ))
@@ -472,7 +475,7 @@ export default function ImportedData() {
             )}
 
             {/* Delete Sheets */}
-            {result.sheets.length > 0 && (
+            {isAdmin(user) && result.sheets.length > 0 && (
                 <div style={{ marginTop: 24, padding: 16, background: 'var(--surface-2)', borderRadius: 10 }}>
                     <h3 style={{ marginTop: 0, fontSize: 14 }}>📋 Data Sheets</h3>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 12 }}>

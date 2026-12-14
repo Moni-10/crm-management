@@ -1,11 +1,14 @@
 import { Building2, ExternalLink, Factory, Globe2, Mail, MapPin, Pencil, Phone, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import { useCompany } from '../../context/CompanyContext';
+import { isAdmin } from '../../utils/roleCheck';
 
 export default function CompanyProfile() {
     const { company } = useCompany();
+    const { user } = useAuth();
     return <div className="company-profile-page">
-        <section className="profile-cover"><div className="profile-cover-copy"><span>Company profile</span><h1>{company.name || 'Mohindra Mechanical Works'}</h1><p>{company.tagline || 'Paper conversion machines & printing machines'}</p><Link to="/settings?tab=company" className="btn company-profile-edit"><Pencil /> Edit company details</Link></div></section>
+        <section className="profile-cover"><div className="profile-cover-copy"><span>Company profile</span><h1>{company.name || 'Mohindra Mechanical Works'}</h1><p>{company.tagline || 'Paper conversion machines & printing machines'}</p>{isAdmin(user) && <Link to="/settings?tab=company" className="btn company-profile-edit"><Pencil /> Edit company details</Link>}</div></section>
         <div className="company-profile-grid">
             <section className="company-profile-card company-about"><header><Building2 /><div><h2>Company details</h2><p>Business identity and contact information</p></div></header><dl>
                 <div><dt>Company name</dt><dd>{company.name || 'Mohindra Mechanical Works'}</dd></div><div><dt>Short name</dt><dd>{company.shortName || 'MMW'}</dd></div><div><dt>GSTIN</dt><dd>{company.gstin || 'Not added'}</dd></div><div><dt>IEC</dt><dd>{company.iec || 'Not added'}</dd></div>

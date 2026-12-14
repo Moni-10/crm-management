@@ -25,7 +25,15 @@ const COLUMN_UPGRADES = [
     ['calls', 'machine_number', 'VARCHAR(100) NULL'],
     ['calls', 'address', 'TEXT NULL'],
     ['calls', 'requirement', 'TEXT NULL'],
-    ['party_visits', 'sno', 'INT NULL']
+    ['party_visits', 'sno', 'INT NULL'],
+    // The user who added the record: members may edit only their own. NULL = added before this existed.
+    ['parties', 'created_by', 'VARCHAR(40) NULL'],
+    ['machines', 'created_by', 'VARCHAR(40) NULL'],
+    ['quotations', 'created_by', 'VARCHAR(40) NULL'],
+    ['events', 'created_by', 'VARCHAR(40) NULL'],
+    ['calls', 'created_by', 'VARCHAR(40) NULL'],
+    ['website_enquiries', 'created_by', 'VARCHAR(40) NULL'],
+    ['party_visits', 'created_by', 'VARCHAR(40) NULL']
 ];
 
 async function applyColumnUpgrades(conn, database) {

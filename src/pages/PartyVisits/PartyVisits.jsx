@@ -16,7 +16,7 @@ import { logoFileToDataUrl } from '../../utils/image';
 import { mapsLink } from '../../utils/maps';
 import { printTableReport } from '../../utils/printHtml';
 import { csvBlob, downloadCsv } from '../../utils/spreadsheet';
-import { canCreate, canDelete, canEdit } from '../../utils/roleCheck';
+import { canBulkUpload, canCreate, canDelete, canEdit } from '../../utils/roleCheck';
 
 const nowTime = () => {
     const now = new Date();
@@ -301,7 +301,7 @@ export default function PartyVisits() {
     return (
         <div>
             <PageHeader title="Party Visit Details" subtitle={visits ? `${visible.length.toLocaleString('en-IN')} ${filtering ? 'matching' : 'total'} visits` : ''}>
-                {canCreate(user) && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Import Excel</button>}
+                {canBulkUpload(user) && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Import Excel</button>}
                 {addButton}
                 <button type="button" className="btn" onClick={() => downloadCsv(csvName, headers, toRows())} disabled={nothingShown}><Download /> Download CSV</button>
                 <ExportButton filename="party-visits" count={visible.length} getSheets={() => [{ name: 'Party Visits', columns: EXPORT_COLUMNS, records: visible }]} />
@@ -365,7 +365,7 @@ export default function PartyVisits() {
                                         <td className="actions">
                                             <div className="row-actions">
                                                 <button type="button" className="icon-btn" onClick={() => setHistory(v)} title="All visits of this party" aria-label={`All visits of ${v.name}`}><Eye /></button>
-                                                {canEdit(user) && <button type="button" className="icon-btn" onClick={() => setEditing(v)} title="Edit" aria-label={`Edit visit ${v.sno}`}><Pencil /></button>}
+                                                {canEdit(user, v) && <button type="button" className="icon-btn" onClick={() => setEditing(v)} title="Edit" aria-label={`Edit visit ${v.sno}`}><Pencil /></button>}
                                                 {canDelete(user) && <button type="button" className="icon-btn danger" onClick={() => remove(v)} title="Delete" aria-label={`Delete visit ${v.sno}`}><Trash2 /></button>}
                                             </div>
                                         </td>

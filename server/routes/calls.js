@@ -94,7 +94,7 @@ router.post('/import', requireAdmin, handler(async (req, res) => {
             if (!row.party_name) throw new HttpError(400, 'Party Name is empty');
             if (!row.call_type) row.call_type = 'Follow-up';
             if (!row.status) row.status = 'completed';
-            values.push([generateId(), ...IMPORT_COLS.map((c) => row[c] ?? null), now, now]);
+            values.push([generateId(), ...IMPORT_COLS.map((c) => row[c] ?? null), req.user.id, now, now]);
         } catch (error) {
             errors.push({ row: offset + index + 1, message: error.message });
         }
@@ -102,7 +102,7 @@ router.post('/import', requireAdmin, handler(async (req, res) => {
 
     if (values.length > 0) {
         await pool.query(
-            `INSERT INTO calls (id, ${IMPORT_COLS.map((c) => `\`${c}\``).join(', ')}, created_at, updated_at) VALUES ?`,
+            `INSERT INTO calls (id, ${IMPORT_COLS.map((c) => `\`${c}\``).join(', ')}, created_by, created_at, updated_at) VALUES ?`,
             [values]
         );
         logActivity('call', `Imported ${values.length} calls from Excel`);

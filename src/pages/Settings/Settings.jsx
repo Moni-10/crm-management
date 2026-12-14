@@ -411,7 +411,7 @@ function UsersTab({ currentUser }) {
                         </Field>
                         <Field label="Role" htmlFor="user-role" className="span-2">
                             <select id="user-role" className="select" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-                                <option value="member">Member (View Only)</option>
+                                <option value="member">Member (adds records, edits own)</option>
                                 <option value="admin">Admin (Full Access)</option>
                             </select>
                         </Field>

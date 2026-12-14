@@ -4,7 +4,11 @@
 
 This CRM now has a complete role-based access control system with two roles:
 - **Admin**: Full access to view, create, edit, and delete all CRM data
-- **Member**: View-only access with limited sharing, printing, and download capabilities
+- **Member**: Views everything; adds parties, machines, quotations, follow-ups/events, calls, website enquiries and party visits; edits only the records they added. Cannot delete, bulk upload, restore a backup, or change salespersons, company details or users
+
+The server stores who added each record in `created_by`. Records added before this column existed have no owner, so only an admin can edit them.
+
+> The member checklists further down were written when members were view-only. Where they disagree with this section, this section is right.
 
 ## Implementation Summary
 
@@ -17,8 +21,8 @@ This CRM now has a complete role-based access control system with two roles:
 
 #### 2. Protected CRUD Routes (`server/routes/crud.js`)
 - **GET operations**: Allow all authenticated users (members can view)
-- **POST (create)**: Admin only
-- **PUT (update)**: Admin only
+- **POST (create)**: Admin and member (salespersons: admin only)
+- **PUT (update)**: Admin, or the member who added the record (salespersons: admin only)
 - **DELETE**: Admin only
 - **BULK operations**: Admin only
 - Returns `HTTP 403 Forbidden` for unauthorized requests
@@ -222,7 +226,7 @@ CREATE TABLE users (
 
 Role values:
 - `admin`: Full access to create, edit, delete
-- `member`: View-only access
+- `member`: Views everything, adds records, edits their own
 
 ## Troubleshooting
 

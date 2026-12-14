@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { LocateFixed, Plus, Trash2 } from 'lucide-react';
 import { machinesApi, partiesApi } from '../../api';
 import { Field, Modal, SearchSelect } from '../../components/ui';
+import { useAuth } from '../../context/AuthContext';
 import { showToast } from '../../utils/helpers';
+import { canDelete, canEdit } from '../../utils/roleCheck';
 
 export const PARTY_TYPES = ['Customer', 'Prospect', 'Dealer', 'Distributor'];
 export const PARTY_STATUSES = ['Active', 'Inactive', 'Follow-up'];
@@ -23,7 +25,10 @@ const EMPTY_MACHINE = { name: '', category: '', model: '', quantity: 1, purchase
  *   onSaved      - called after everything is saved
  */
 export default function PartyForm({ party, salespersons, onClose, onSaved }) {
+    const { user } = useAuth();
     const editing = Boolean(party);
+    // A member's party can hold machines someone else added: show those, but leave them alone.
+    const machineLocked = (m) => Boolean(m.id) && !canEdit(user, m);
     const [form, setForm] = useState(() => ({ ...EMPTY_PARTY, ...(party || {}) }));
     const [machines, setMachines] = useState(() => (party?.machines || []).map((m) => ({ ...m })));
     const [busy, setBusy] = useState(false);
@@ -68,7 +73,7 @@ export default function PartyForm({ party, salespersons, onClose, onSaved }) {
             if (!keptIds.has(original.id)) await machinesApi.remove(original.id);
         }
         for (const row of machines) {
-            if (!row.name.trim()) continue;
+            if (!row.name.trim() || machineLocked(row)) continue;
             const payload = { ...row, partyId, quantity: Number(row.quantity) || 1 };
             if (row.id) await machinesApi.update(payload);
             else await machinesApi.create(payload);
@@ -191,18 +196,18 @@ export default function PartyForm({ party, salespersons, onClose, onSaved }) {
                     {machines.length === 0 && <p className="muted" style={{ fontSize: 14 }}>No machines recorded for this party yet.</p>}
                     {machines.map((m, index) => (
                         <div key={m.id || `new-${index}`} className="machine-row">
-                            <Field label="Machine"><input className="input" value={m.name} onChange={(e) => setMachine(index, 'name', e.target.value)} placeholder="e.g. Flexo printing machine" /></Field>
-                            <Field label="Category"><input className="input" value={m.category} onChange={(e) => setMachine(index, 'category', e.target.value)} /></Field>
-                            <Field label="Model"><input className="input" value={m.model} onChange={(e) => setMachine(index, 'model', e.target.value)} /></Field>
-                            <Field label="Qty"><input className="input" type="number" min="1" value={m.quantity} onChange={(e) => setMachine(index, 'quantity', e.target.value)} /></Field>
-                            <Field label="Purchased on"><input className="input" type="date" value={m.purchaseDate} onChange={(e) => setMachine(index, 'purchaseDate', e.target.value)} /></Field>
+                            <Field label="Machine"><input className="input" disabled={machineLocked(m)} value={m.name} onChange={(e) => setMachine(index, 'name', e.target.value)} placeholder="e.g. Flexo printing machine" /></Field>
+                            <Field label="Category"><input className="input" disabled={machineLocked(m)} value={m.category} onChange={(e) => setMachine(index, 'category', e.target.value)} /></Field>
+                            <Field label="Model"><input className="input" disabled={machineLocked(m)} value={m.model} onChange={(e) => setMachine(index, 'model', e.target.value)} /></Field>
+                            <Field label="Qty"><input className="input" disabled={machineLocked(m)} type="number" min="1" value={m.quantity} onChange={(e) => setMachine(index, 'quantity', e.target.value)} /></Field>
+                            <Field label="Purchased on"><input className="input" disabled={machineLocked(m)} type="date" value={m.purchaseDate} onChange={(e) => setMachine(index, 'purchaseDate', e.target.value)} /></Field>
                             <Field label="Status">
-                                <select className="select" value={m.purchaseStatus || 'Purchased'} onChange={(e) => setMachine(index, 'purchaseStatus', e.target.value)}>
+                                <select className="select" disabled={machineLocked(m)} value={m.purchaseStatus || 'Purchased'} onChange={(e) => setMachine(index, 'purchaseStatus', e.target.value)}>
                                     <option>Purchased</option>
                                     <option>Pending</option>
                                 </select>
                             </Field>
-                            <button type="button" className="icon-btn danger" onClick={() => setMachines((rows) => rows.filter((_, i) => i !== index))} aria-label="Remove machine"><Trash2 /></button>
+                            {(!m.id || canDelete(user)) && <button type="button" className="icon-btn danger" onClick={() => setMachines((rows) => rows.filter((_, i) => i !== index))} aria-label="Remove machine"><Trash2 /></button>}
                         </div>
                     ))}
                     <div>

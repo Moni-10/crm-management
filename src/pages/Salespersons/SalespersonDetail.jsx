@@ -4,8 +4,10 @@ import { ArrowLeft, ChevronLeft, ChevronRight, Cog, FileDown, FileText, Mail, Ma
 import { callsApi, quotationsApi, salespersonsApi } from '../../api';
 import { quotationText } from '../Quotations/ShareMenu';
 import { Avatar, Badge, EmptyState, ErrorState, Loading, useConfirm } from '../../components/ui';
+import { useAuth } from '../../context/AuthContext';
 import { useLoad } from '../../hooks/useLoad';
 import { formatCompactCurrency, formatCurrency, formatDate, mailtoUrl, showToast, whatsappUrl } from '../../utils/helpers';
+import { canDelete, canEdit } from '../../utils/roleCheck';
 import ClientForm from './ClientForm';
 import ClientShareMenu from './ClientShareMenu';
 
@@ -33,6 +35,7 @@ const contact = (number, kind) => {
 };
 
 export default function SalespersonDetail() {
+    const { user } = useAuth();
     const { id } = useParams();
     const { data, loading, error, reload } = useLoad(async () => {
         const [person, quotations] = await Promise.all([salespersonsApi.get(id), quotationsApi.list()]);
@@ -198,8 +201,8 @@ export default function SalespersonDetail() {
                                                 <td className="sheet-notes" title={c.notes}>{c.notes || '—'}</td>
                                                 <td className="sheet-actions">
                                                     <ClientShareMenu client={c} salesperson={person} quotations={data.quotations || []} />
-                                                    <button type="button" className="icon-btn sm" onClick={() => setFormClient(c)} title="Edit" aria-label={`Edit ${c.partyName}`}><Pencil size={16} /></button>
-                                                    <button type="button" className="icon-btn sm danger" onClick={() => removeClient(c)} title="Delete" aria-label={`Delete ${c.partyName}`}><Trash2 size={16} /></button>
+                                                    {canEdit(user, c) && <button type="button" className="icon-btn sm" onClick={() => setFormClient(c)} title="Edit" aria-label={`Edit ${c.partyName}`}><Pencil size={16} /></button>}
+                                                    {canDelete(user) && <button type="button" className="icon-btn sm danger" onClick={() => removeClient(c)} title="Delete" aria-label={`Delete ${c.partyName}`}><Trash2 size={16} /></button>}
                                                 </td>
                                             </tr>
                                         ))}

@@ -60,13 +60,15 @@ export default function Quotations() {
             setSearchParams({}, { replace: true });
         } else if (editId) {
             const found = data.quotations.find((q) => q.id === editId);
-            if (found) setForm({ initial: found, editingId: found.id });
+            // Someone who may not edit this quotation still gets to see it.
+            if (found && canEdit(user, found)) setForm({ initial: found, editingId: found.id });
+            else if (found) setPrinting({ data: found });
             setSearchParams({}, { replace: true });
         } else if (searchParams.get('new') === '1') {
             setForm({ initial: blankQuotation(data.quotations), editingId: null });
             setSearchParams({}, { replace: true });
         }
-    }, [data, searchParams, setSearchParams]);
+    }, [data, user, searchParams, setSearchParams]);
 
     const visible = useMemo(() => {
         const words = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -205,7 +207,7 @@ export default function Quotations() {
                                                             <Printer /> Print
                                                         </button>
                                                         <ShareMenu quotation={q} onDownload={() => setPrinting({ data: q, download: true })} />
-                                                        {canEdit(user) && <button type="button" className="icon-btn" onClick={() => setForm({ initial: q, editingId: q.id })} aria-label={`Edit ${q.quotationNumber}`}><Pencil /></button>}
+                                                        {canEdit(user, q) && <button type="button" className="icon-btn" onClick={() => setForm({ initial: q, editingId: q.id })} aria-label={`Edit ${q.quotationNumber}`}><Pencil /></button>}
                                                         {canDelete(user) && <button type="button" className="icon-btn danger" onClick={() => remove(q)} aria-label={`Delete ${q.quotationNumber}`}><Trash2 /></button>}
                                                     </div>
                                                 </td>

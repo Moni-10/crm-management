@@ -30,7 +30,7 @@ router.post('/import', requireAdmin, async (req, res, next) => {
             for (const record of records) {
                 try {
                     const updated = record.id ? await resource.update(record.id, record, { silent: true }) : null;
-                    if (!updated) await resource.create(record, { silent: true });
+                    if (!updated) await resource.create(record, { silent: true, createdBy: record.createdBy || null });
                     summary[name].imported += 1;
                 } catch (error) {
                     summary[name].failed += 1;

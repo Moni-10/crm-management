@@ -56,6 +56,7 @@ export function toRow(fields, body) {
 // DB row -> client object. Empty values become '' so React inputs stay controlled.
 export function fromRow(fields, row, alias = '') {
     const out = { id: row.id, createdAt: toIso(row.created_at), updatedAt: toIso(row.updated_at) };
+    if ('created_by' in row) out.createdBy = row.created_by || '';
     for (const field of fields) {
         const value = row[alias + field.col];
         if (value === null || value === undefined) {

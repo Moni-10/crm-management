@@ -4,8 +4,10 @@ import { Check, Clock, MessageCircle, Pencil, Phone, Plus } from 'lucide-react';
 import { eventsApi, partiesApi, salespersonsApi } from '../../api';
 import EventModal from '../../components/events/EventModal';
 import { Badge, EmptyState, ErrorState, Loading, PageHeader } from '../../components/ui';
+import { useAuth } from '../../context/AuthContext';
 import { useLoad } from '../../hooks/useLoad';
 import { formatDate, showToast, todayIso, whatsappUrl } from '../../utils/helpers';
+import { canEdit } from '../../utils/roleCheck';
 
 const SECTIONS = [
     { id: 'overdue', label: 'Overdue', tone: 'danger' },
@@ -16,6 +18,7 @@ const SECTIONS = [
 
 // Follow-ups come from two places: scheduled follow-up events, and parties marked "Follow-up" or with a follow-up date.
 export default function FollowUps() {
+    const { user } = useAuth();
     const { data, loading, error, reload } = useLoad(async () => {
         const [events, parties, salespersons] = await Promise.all([eventsApi.list(), partiesApi.list(), salespersonsApi.list()]);
         return { events, parties, salespersons };
@@ -92,8 +95,8 @@ export default function FollowUps() {
                                                 <div className="row-actions">
                                                     {item.party && <a className="icon-btn" href={`tel:${item.party.primaryMobile}`} aria-label={`Call ${item.party.companyName}`}><Phone /></a>}
                                                     {item.party && <a className="icon-btn" href={whatsappUrl(item.party.whatsappNumber || item.party.primaryMobile)} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${item.party.companyName}`}><MessageCircle /></a>}
-                                                    {item.kind === 'event' && <button type="button" className="icon-btn" onClick={() => setModal({ event: item.source })} aria-label="Edit"><Pencil /></button>}
-                                                    <button type="button" className="btn btn-sm" onClick={() => markDone(item)}><Check /> Done</button>
+                                                    {item.kind === 'event' && canEdit(user, item.source) && <button type="button" className="icon-btn" onClick={() => setModal({ event: item.source })} aria-label="Edit"><Pencil /></button>}
+                                                    {canEdit(user, item.source) && <button type="button" className="btn btn-sm" onClick={() => markDone(item)}><Check /> Done</button>}
                                                 </div>
                                             </li>
                                         ))}

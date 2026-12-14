@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Download, Edit2, Plus, Printer, Share2, Tras
 import { useSearchParams } from 'react-router-dom';
 import { callsApi, salespersonsApi } from '../../api';
 import { useAuth } from '../../context/AuthContext';
-import { canCreate, canDelete, canEdit } from '../../utils/roleCheck';
+import { canBulkUpload, canCreate, canDelete, canEdit } from '../../utils/roleCheck';
 import { PrintCallingSheet } from './PrintCallingSheet';
 
 // Calling Data is built for very large sheets: every row lives in MySQL, and the page only ever asks the
@@ -415,9 +415,11 @@ export default function CallingDetails() {
             )}
 
             <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
-                <button className="btn" onClick={() => setShowImport(!showImport)} disabled={busy} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <Upload size={18} /> Import Excel
-                </button>
+                {canBulkUpload(user) && (
+                    <button className="btn" onClick={() => setShowImport(!showImport)} disabled={busy} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <Upload size={18} /> Import Excel
+                    </button>
+                )}
                 <button className="btn" onClick={handleExportExcel} disabled={busy || result.total === 0} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <Download size={18} /> Export
                 </button>
@@ -547,9 +549,9 @@ export default function CallingDetails() {
                                         </td>
                                     ))}
                                     <td className="sheet-actions">
-                                        {(canEdit(user) || canDelete(user)) && (
+                                        {(canEdit(user, call) || canDelete(user)) && (
                                             <>
-                                                {canEdit(user) && (
+                                                {canEdit(user, call) && (
                                                     <button type="button" className="icon-btn sm" onClick={() => handleEdit(call)} title="Edit" aria-label={`Edit call with ${call.partyName}`}>
                                                         <Edit2 size={16} />
                                                     </button>

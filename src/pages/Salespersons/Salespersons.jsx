@@ -10,7 +10,7 @@ import { useLoad } from '../../hooks/useLoad';
 import { useAuth } from '../../context/AuthContext';
 import { logoFileToDataUrl } from '../../utils/image';
 import { showToast, whatsappUrl } from '../../utils/helpers';
-import { canCreate, canDelete, canEdit } from '../../utils/roleCheck';
+import { canManageSalespersons } from '../../utils/roleCheck';
 
 const EMPTY = { fullName: '', nickname: '', mobile: '', whatsapp: '', email: '', department: '', employeeId: '', photo: '', notes: '' };
 const SALES_DEPARTMENT_NAMES = ['Jaspal', 'Pooja', 'Aman', 'Neha Khan', 'Neha Mishra', 'Muskan', 'Rajwant', 'Renu', 'Satish', 'Swati', 'Uma'];
@@ -159,7 +159,7 @@ export default function Salespersons() {
         <div>
             <PageHeader title="Salespersons" subtitle={salespersons ? `${salespersons.length} on the team` : ''}>
                 <ExportButton filename="salespersons" count={visible.length} getSheets={() => [{ name: 'Salespersons', columns: SALESPERSON_COLUMNS, records: visible }]} />
-                {canCreate(user) && (
+                {canManageSalespersons(user) && (
                     <>
                         <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Bulk upload</button>
                         <button type="button" className="btn btn-primary" onClick={() => setFormPerson(true)}><Plus /> Add salesperson</button>
@@ -186,7 +186,7 @@ export default function Salespersons() {
                     <EmptyState
                         icon={Users}
                         title={query ? 'No one matches' : 'No salespersons yet'}
-                        action={!query && <button type="button" className="btn btn-primary" onClick={() => setFormPerson(true)}><Plus /> Add a salesperson</button>}
+                        action={!query && canManageSalespersons(user) && <button type="button" className="btn btn-primary" onClick={() => setFormPerson(true)}><Plus /> Add a salesperson</button>}
                     >
                         {query ? 'Try a different search.' : 'Add your team so parties can be assigned to them.'}
                     </EmptyState>
@@ -213,10 +213,10 @@ export default function Salespersons() {
                                 <Link to={`/salespersons/${s.id}`} className="btn btn-sm sp-open"><PhoneCall /> Clients, machines &amp; quotations</Link>
                                 <div className="person-foot">
                                     <Link to={`/parties?salesperson=${s.id}`} className="cell-main">{count} part{count === 1 ? 'y' : 'ies'}</Link>
-                                    {(canEdit(user) || canDelete(user)) && (
+                                    {canManageSalespersons(user) && (
                                         <div className="row-actions">
-                                            {canEdit(user) && <button type="button" className="icon-btn" onClick={() => setFormPerson(s)} aria-label={`Edit ${s.fullName}`}><Pencil /></button>}
-                                            {canDelete(user) && <button type="button" className="icon-btn danger" onClick={() => remove(s)} aria-label={`Delete ${s.fullName}`}><Trash2 /></button>}
+                                            {canManageSalespersons(user) && <button type="button" className="icon-btn" onClick={() => setFormPerson(s)} aria-label={`Edit ${s.fullName}`}><Pencil /></button>}
+                                            {canManageSalespersons(user) && <button type="button" className="icon-btn danger" onClick={() => remove(s)} aria-label={`Delete ${s.fullName}`}><Trash2 /></button>}
                                         </div>
                                     )}
                                 </div>

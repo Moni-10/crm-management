@@ -458,10 +458,10 @@ export default function Dashboard() {
                                                 </a>
                                             </div>
                                         </div>
-                                        <div className="member-actions">
+                                        {user?.role === 'admin' && <div className="member-actions">
                                             <button type="button" className="icon-btn sm" title="Edit"><Edit2 size={16} /></button>
                                             <button type="button" className="icon-btn sm danger" title="Delete"><Trash2 size={16} /></button>
-                                        </div>
+                                        </div>}
                                     </div>
                                 ))}
                             </div>
@@ -493,10 +493,10 @@ export default function Dashboard() {
                                                     </div>
                                                 )}
                                             </div>
-                                            <div className="member-actions">
+                                            {user?.role === 'admin' && <div className="member-actions">
                                                 <button type="button" className="icon-btn sm" title="Edit"><Edit2 size={16} /></button>
                                                 <button type="button" className="icon-btn sm danger" title="Delete"><Trash2 size={16} /></button>
-                                            </div>
+                                            </div>}
                                         </div>
                                     ))}
                                 </div>

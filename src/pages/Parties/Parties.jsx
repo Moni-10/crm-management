@@ -9,7 +9,7 @@ import { PARTY_COLUMNS } from '../../config/columns';
 import { useLoad } from '../../hooks/useLoad';
 import { useAuth } from '../../context/AuthContext';
 import { showToast } from '../../utils/helpers';
-import { canCreate, canDelete, canEdit } from '../../utils/roleCheck';
+import { canBulkUpload, canCreate, canDelete, canEdit } from '../../utils/roleCheck';
 import PartyForm, { PARTY_STATUSES } from './PartyForm';
 
 const SORTS = {
@@ -111,7 +111,7 @@ export default function Parties() {
                 />
                 {canCreate(user) && (
                     <>
-                        <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Bulk upload</button>
+                        {canBulkUpload(user) && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Bulk upload</button>}
                         <button type="button" className="btn btn-primary" onClick={() => setFormParty(true)}><Plus /> Add party</button>
                     </>
                 )}
@@ -173,9 +173,9 @@ export default function Parties() {
                                         <td data-label="Status"><Badge>{p.partyStatus}</Badge></td>
                                         <td data-label="Machines" className="num">{p.machines.length}</td>
                                         <td className="actions" onClick={(e) => e.stopPropagation()}>
-                                            {canEdit(user) || canDelete(user) ? (
+                                            {canEdit(user, p) || canDelete(user) ? (
                                                 <div className="row-actions">
-                                                    {canEdit(user) && <button type="button" className="icon-btn" onClick={() => setFormParty(p)} aria-label={`Edit ${p.companyName}`}><Pencil /></button>}
+                                                    {canEdit(user, p) && <button type="button" className="icon-btn" onClick={() => setFormParty(p)} aria-label={`Edit ${p.companyName}`}><Pencil /></button>}
                                                     {canDelete(user) && <button type="button" className="icon-btn danger" onClick={() => remove(p)} aria-label={`Delete ${p.companyName}`}><Trash2 /></button>}
                                                 </div>
                                             ) : null}

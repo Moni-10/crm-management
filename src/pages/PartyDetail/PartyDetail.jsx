@@ -5,12 +5,14 @@ import {
 } from 'lucide-react';
 import { partiesApi, quotationsApi, salespersonsApi } from '../../api';
 import { Avatar, Badge, EmptyState, ErrorState, Loading, Modal, useConfirm } from '../../components/ui';
+import { useAuth } from '../../context/AuthContext';
 import { useLoad } from '../../hooks/useLoad';
 import { formatCurrency, formatDate, showToast, whatsappUrl } from '../../utils/helpers';
 import { directionsLink, mapsLink } from '../../utils/maps';
 import { buildPartyReportHtml } from '../../utils/partyReport';
 import { buildShareMessage, SHARE_FIELDS, SHARE_TYPES } from '../../utils/partyShare';
 import { printHtml } from '../../utils/printHtml';
+import { canDelete, canEdit } from '../../utils/roleCheck';
 import PartyForm from '../Parties/PartyForm';
 
 function Info({ label, children }) {
@@ -73,6 +75,7 @@ function ShareModal({ party, onClose }) {
 }
 
 export default function PartyDetail() {
+    const { user } = useAuth();
     const { id } = useParams();
     const navigate = useNavigate();
     const confirm = useConfirm();
@@ -141,8 +144,8 @@ export default function PartyDetail() {
                 {maps && <button type="button" className="btn" onClick={copyLocation}><Copy /> Copy location</button>}
                 <button type="button" className="btn" onClick={() => setSharing(true)}><Share2 /> Share</button>
                 <button type="button" className="btn" onClick={() => printHtml(buildPartyReportHtml(party, quotations))}><Printer /> Print / PDF</button>
-                <button type="button" className="btn btn-ghost" onClick={() => setEditing(true)}><Pencil /> Edit</button>
-                <button type="button" className="btn btn-ghost" onClick={remove}><Trash2 /> Delete</button>
+                {canEdit(user, party) && <button type="button" className="btn btn-ghost" onClick={() => setEditing(true)}><Pencil /> Edit</button>}
+                {canDelete(user) && <button type="button" className="btn btn-ghost" onClick={remove}><Trash2 /> Delete</button>}
             </div>
 
             <div className="detail-grid">

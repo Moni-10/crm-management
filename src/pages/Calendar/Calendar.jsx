@@ -4,8 +4,10 @@ import { CalendarDays, Check, ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } 
 import { eventsApi, partiesApi, salespersonsApi } from '../../api';
 import EventModal, { eventTypeLabel } from '../../components/events/EventModal';
 import { Badge, EmptyState, ErrorState, Loading, PageHeader, useConfirm } from '../../components/ui';
+import { useAuth } from '../../context/AuthContext';
 import { useLoad } from '../../hooks/useLoad';
 import { formatDate, showToast, todayIso } from '../../utils/helpers';
+import { canDelete, canEdit } from '../../utils/roleCheck';
 import { buildMonthDays } from '../Dashboard/MiniCalendar';
 
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -14,6 +16,7 @@ const CHIPS_PER_DAY = 2;
 const byTime = (a, b) => (a.eventTime || '99:99').localeCompare(b.eventTime || '99:99');
 
 export default function Calendar() {
+    const { user } = useAuth();
     const confirm = useConfirm();
     const [searchParams] = useSearchParams();
     const initialDate = /^\d{4}-\d{2}-\d{2}$/.test(searchParams.get('date') || '') ? searchParams.get('date') : todayIso();
@@ -136,9 +139,9 @@ export default function Calendar() {
                                             {e.notes && <div className="event-sub" style={{ marginTop: 4 }}>{e.notes}</div>}
                                         </div>
                                         <div className="row-actions" style={{ alignItems: 'flex-start' }}>
-                                            <button type="button" className="icon-btn sm" onClick={() => toggleDone(e)} aria-label={e.status === 'completed' ? 'Mark as not done' : 'Mark as done'}><Check /></button>
-                                            <button type="button" className="icon-btn sm" onClick={() => setModal({ event: e })} aria-label="Edit event"><Pencil /></button>
-                                            <button type="button" className="icon-btn sm danger" onClick={() => remove(e)} aria-label="Delete event"><Trash2 /></button>
+                                            {canEdit(user, e) && <button type="button" className="icon-btn sm" onClick={() => toggleDone(e)} aria-label={e.status === 'completed' ? 'Mark as not done' : 'Mark as done'}><Check /></button>}
+                                            {canEdit(user, e) && <button type="button" className="icon-btn sm" onClick={() => setModal({ event: e })} aria-label="Edit event"><Pencil /></button>}
+                                            {canDelete(user) && <button type="button" className="icon-btn sm danger" onClick={() => remove(e)} aria-label="Delete event"><Trash2 /></button>}
                                         </div>
                                     </li>
                                 ))}

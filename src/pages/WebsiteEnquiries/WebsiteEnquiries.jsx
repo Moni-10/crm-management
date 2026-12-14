@@ -14,7 +14,7 @@ import { useLoad } from '../../hooks/useLoad';
 import { showToast, todayIso } from '../../utils/helpers';
 import { printTableReport } from '../../utils/printHtml';
 import { csvBlob, downloadCsv } from '../../utils/spreadsheet';
-import { canCreate, canDelete, canEdit } from '../../utils/roleCheck';
+import { canBulkUpload, canCreate, canDelete, canEdit } from '../../utils/roleCheck';
 
 // Suggestions only: any other response can be typed in.
 const RESPONSES = ['Interested', 'Not Interested', 'Call Back', 'No Answer', 'Quotation Sent', 'Final Order'];
@@ -218,7 +218,7 @@ export default function WebsiteEnquiries() {
     return (
         <div>
             <PageHeader title="Website Enquiry" subtitle={enquiries ? `${visible.length.toLocaleString('en-IN')} ${filtering ? 'matching' : 'total'} enquiries` : ''}>
-                {canCreate(user) && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Import Excel</button>}
+                {canBulkUpload(user) && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Import Excel</button>}
                 {addButton}
                 <button type="button" className="btn" onClick={() => downloadCsv(csvName, headers, toRows())} disabled={nothingShown}><Download /> Download CSV</button>
                 <ExportButton filename="website-enquiries" count={visible.length} getSheets={() => [{ name: 'Website Enquiry', columns: EXPORT_COLUMNS, records: visible }]} />
@@ -278,7 +278,7 @@ export default function WebsiteEnquiries() {
                                         <td data-label="Noted" style={{ whiteSpace: 'pre-line', overflowWrap: 'break-word' }}>{e.noted || '-'}</td>
                                         <td className="actions">
                                             <div className="row-actions">
-                                                {canEdit(user) && <button type="button" className="icon-btn" onClick={() => setEditing(e)} title="Edit" aria-label={`Edit enquiry ${e.sno}`}><Pencil /></button>}
+                                                {canEdit(user, e) && <button type="button" className="icon-btn" onClick={() => setEditing(e)} title="Edit" aria-label={`Edit enquiry ${e.sno}`}><Pencil /></button>}
                                                 {canDelete(user) && <button type="button" className="icon-btn danger" onClick={() => remove(e)} title="Delete" aria-label={`Delete enquiry ${e.sno}`}><Trash2 /></button>}
                                             </div>
                                         </td>
