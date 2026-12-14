@@ -268,3 +268,16 @@ a.stat:hover { border-color: var(--border-strong); box-shadow: var(--shadow-md);
 .photo-field { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .photo-field .avatar { width: 64px; height: 64px; }
 .photo-field-controls { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 220px; }
+
+/* ---------- Party visits ---------- */
+.visit-history { display: flex; flex-direction: column; gap: 12px; }
+.visit-history-item { display: flex; gap: 16px; flex-wrap: wrap; padding: 14px; border: 1px solid var(--border); border-radius: 12px; }
+.visit-history-item > img { width: 180px; height: 135px; object-fit: cover; border-radius: 10px; cursor: zoom-in; }
+.visit-history-item dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; flex: 1; min-width: 220px; margin: 0; align-content: start; }
+.visit-history-item dt { color: var(--text-3); font-size: 13px; }
+.visit-history-item dd { margin: 0; overflow-wrap: anywhere; }
+.visit-photo-preview { display: grid; place-items: center; width: 140px; height: 105px; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text-3); }
+.visit-photo-preview img { width: 100%; height: 100%; object-fit: cover; }
+.visit-thumb { display: block; width: 56px; height: 42px; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: none; cursor: zoom-in; }
+.visit-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.visit-photo-full { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border-radius: 10px; }

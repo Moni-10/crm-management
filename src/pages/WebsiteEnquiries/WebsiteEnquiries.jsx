@@ -20,7 +20,15 @@ import { canCreate, canDelete, canEdit } from '../../utils/roleCheck';
 const RESPONSES = ['Interested', 'Not Interested', 'Call Back', 'No Answer', 'Quotation Sent', 'Final Order'];
 
 // Same style as the team's Excel sheet: 13-12-2026
-const today = () => todayIso().split('-').reverse().join('-');
+const flipDate = (date) => date.split('-').reverse().join('-'); // 13-12-2026 <-> 2026-12-13
+const today = () => flipDate(todayIso());
+
+// Older entries can hold text such as "website 11-12", which a calendar field cannot show.
+const isCalendarDate = (text) => {
+    if (!/^\d{2}-\d{2}-\d{4}$/.test(text)) return false;
+    const date = new Date(`${flipDate(text)}T00:00:00Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === flipDate(text);
+};
 
 const TABLE_COLUMNS = [
     { key: 'sno', label: 'S.No', minWidth: 95 },
@@ -37,11 +45,12 @@ const labelOf = (key) => TABLE_COLUMNS.find((c) => c.key === key)?.label || key;
 
 const EXPORT_COLUMNS = [{ key: 'sno', label: 'S.No', type: 'number' }, ...ENQUIRY_COLUMNS];
 
-const emptyForm = () => ({ date: '', name: '', contactNo: '', location: '', machine: '', response: '', salesperson: '', noted: today() });
+const emptyForm = () => ({ date: today(), name: '', contactNo: '', location: '', machine: '', response: '', salesperson: '', noted: today() });
 
-function EnquiryForm({ enquiry, salespersonNames, dates, onClose, onSaved }) {
+function EnquiryForm({ enquiry, nextSno, salespersonNames, onClose, onSaved }) {
     const editing = Boolean(enquiry);
     const [form, setForm] = useState(() => ({ ...emptyForm(), ...enquiry }));
+    const [textDate] = useState(() => Boolean(form.date) && !isCalendarDate(form.date));
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
     const set = (key) => (event) => setForm((f) => ({ ...f, [key]: event.target.value }));
@@ -77,16 +86,20 @@ function EnquiryForm({ enquiry, salespersonNames, dates, onClose, onSaved }) {
             )}
         >
             <div className="form-grid">
-                <Field label="Date" htmlFor="we-date"><input id="we-date" className="input" maxLength={100} list="we-dates" autoComplete="off" value={form.date} onChange={set('date')} placeholder="e.g. 01-01-2027 or website 11-12" /></Field>
-                <Field label="Name" htmlFor="we-name"><input id="we-name" className="input" maxLength={200} value={form.name} onChange={set('name')} /></Field>
-                <Field label="Contact No" error={error} htmlFor="we-contact"><input id="we-contact" className="input" type="tel" maxLength={100} value={form.contactNo} onChange={set('contactNo')} /></Field>
-                <Field label="Location" htmlFor="we-location"><input id="we-location" className="input" maxLength={255} value={form.location} onChange={set('location')} /></Field>
-                <Field label="Machine name" className="span-2" htmlFor="we-machine"><input id="we-machine" className="input" maxLength={255} value={form.machine} onChange={set('machine')} placeholder="e.g. Slitting Machine" /></Field>
+                <Field label="S.No" hint={editing ? '' : 'Given automatically'} htmlFor="we-sno"><input id="we-sno" className="input" value={editing ? enquiry.sno : nextSno} readOnly /></Field>
                 <Field label="Response" htmlFor="we-response"><input id="we-response" className="input" maxLength={150} list="we-responses" value={form.response} onChange={set('response')} placeholder="Choose or type" /></Field>
-                <Field label="Sales person" htmlFor="we-sales"><input id="we-sales" className="input" maxLength={150} list="we-salespersons" value={form.salesperson} onChange={set('salesperson')} placeholder="Choose or type" /></Field>
+                <Field label="Date" htmlFor="we-date">
+                    {textDate
+                        ? <input id="we-date" className="input" maxLength={100} autoComplete="off" value={form.date} onChange={set('date')} />
+                        : <input id="we-date" className="input" type="date" value={form.date && flipDate(form.date)} onChange={(e) => setForm((f) => ({ ...f, date: flipDate(e.target.value) }))} />}
+                </Field>
+                <Field label="Name" htmlFor="we-name"><input id="we-name" className="input" maxLength={200} value={form.name} onChange={set('name')} /></Field>
+                <Field label="Machines" htmlFor="we-machine"><input id="we-machine" className="input" maxLength={255} value={form.machine} onChange={set('machine')} placeholder="e.g. Slitting Machine" /></Field>
+                <Field label="Location" htmlFor="we-location"><input id="we-location" className="input" maxLength={255} value={form.location} onChange={set('location')} /></Field>
+                <Field label="Contact No" error={error} htmlFor="we-contact"><input id="we-contact" className="input" type="tel" maxLength={100} value={form.contactNo} onChange={set('contactNo')} /></Field>
+                <Field label="Sales Person" htmlFor="we-sales"><input id="we-sales" className="input" maxLength={150} list="we-salespersons" value={form.salesperson} onChange={set('salesperson')} placeholder="Choose or type" /></Field>
                 <Field label="Noted" className="span-2" htmlFor="we-noted"><textarea id="we-noted" className="textarea" rows={3} value={form.noted} onChange={set('noted')} /></Field>
             </div>
-            <datalist id="we-dates">{dates.map((d) => <option key={d} value={d} />)}</datalist>
             <datalist id="we-responses">{RESPONSES.map((r) => <option key={r} value={r} />)}</datalist>
             <datalist id="we-salespersons">{salespersonNames.map((n) => <option key={n} value={n} />)}</datalist>
         </Modal>
@@ -117,7 +130,7 @@ export default function WebsiteEnquiries() {
 
     const enquiries = data?.enquiries;
     const responses = useMemo(() => unique((enquiries || []).map((e) => e.response.toLowerCase())).sort(), [enquiries]);
-    const dates = useMemo(() => unique((enquiries || []).map((e) => e.date).reverse()), [enquiries]);
+    const nextSno = useMemo(() => (enquiries || []).reduce((max, e) => Math.max(max, Number(e.sno) || 0), 0) + 1, [enquiries]);
     const salespersonNames = useMemo(() => unique([...(enquiries || []).map((e) => e.salesperson), ...(data?.salespersons || [])]), [enquiries, data]);
     // Rows matching the search box, before the column filters.
     const searched = useMemo(() => {
@@ -297,8 +310,8 @@ export default function WebsiteEnquiries() {
             {editing && (
                 <EnquiryForm
                     enquiry={editing === 'new' ? null : editing}
+                    nextSno={nextSno}
                     salespersonNames={salespersonNames}
-                    dates={dates}
                     onClose={() => setEditing(null)}
                     onSaved={() => { setEditing(null); reload({ silent: true }); }}
                 />

@@ -60,8 +60,10 @@ const NAV_GROUPS = [
         items: [
             { to: '/parties', label: 'Parties', icon: Building2 },
             { to: '/salespersons', label: 'Salespersons', icon: Users },
-            { to: '/calling-details', label: 'Calling Data', icon: Phone },
-            { to: '/website-enquiries', label: 'Website Enquiry', icon: Globe }
+            { to: '/party-visits', label: 'Party Visit Details', icon: MapPin },
+            { to: '/website-enquiries', label: 'Website Enquiry', icon: Globe },
+            { to: '/imported-data', label: 'Previous Data', icon: Upload },
+            { to: '/calling-details', label: 'Calling Data', icon: Phone }
         ]
     },
     {
@@ -69,8 +71,7 @@ const NAV_GROUPS = [
         items: [
             { to: '/quotations', label: 'Quotations', icon: FileText },
             { to: '/followups', label: 'Follow-ups', icon: Clock },
-            { to: '/calendar', label: 'Calendar', icon: CalendarDays },
-            { to: '/imported-data', label: 'Previous Data', icon: Upload }
+            { to: '/calendar', label: 'Calendar', icon: CalendarDays }
         ]
     },
     {

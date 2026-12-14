@@ -1,0 +1,422 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { ArrowDown, ArrowUp, Camera, ChevronLeft, ChevronRight, Download, Eye, ImagePlus, LocateFixed, MapPin, Pencil, Plus, Printer, Search, Share2, Trash2, Upload } from 'lucide-react';
+import { visitsApi } from '../../api';
+import BulkUploadModal from '../../components/bulk/BulkUploadModal';
+import ExportButton from '../../components/bulk/ExportButton';
+import { distinctValues, filterRows } from '../../components/filters/columnFilters';
+import { FilterChips, FilterHead } from '../../components/filters/FilterHead';
+import { useColumnFilters } from '../../components/filters/useColumnFilters';
+import { EmptyState, ErrorState, Field, Loading, Modal, PageHeader, useConfirm } from '../../components/ui';
+import { VISIT_COLUMNS } from '../../config/columns';
+import { useAuth } from '../../context/AuthContext';
+import { useLoad } from '../../hooks/useLoad';
+import { digitsOnly, formatDate, showToast, todayIso, whatsappUrl } from '../../utils/helpers';
+import { logoFileToDataUrl } from '../../utils/image';
+import { mapsLink } from '../../utils/maps';
+import { printTableReport } from '../../utils/printHtml';
+import { csvBlob, downloadCsv } from '../../utils/spreadsheet';
+import { canCreate, canDelete, canEdit } from '../../utils/roleCheck';
+
+const nowTime = () => {
+    const now = new Date();
+    return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+};
+
+// 14:05 -> 2:05 pm
+const formatTime = (value) => {
+    const [hours, minutes] = String(value || '').split(':').map(Number);
+    if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return '';
+    return `${hours % 12 || 12}:${String(minutes).padStart(2, '0')} ${hours < 12 ? 'am' : 'pm'}`;
+};
+
+// The location can be an address, coordinates or a pasted maps link.
+const locationLink = (location) => mapsLink(/^https?:\/\//i.test(location) ? { mapsUrl: location } : { fullAddress: location });
+
+const emptyForm = () => ({ name: '', date: todayIso(), time: nowTime(), mobile: '', whatsapp: '', email: '', location: '', photo: '' });
+
+function VisitForm({ visit, onClose, onSaved }) {
+    const editing = Boolean(visit);
+    const [form, setForm] = useState(() => ({ ...emptyForm(), ...visit }));
+    const [errors, setErrors] = useState({});
+    const [busy, setBusy] = useState(false);
+    const [locating, setLocating] = useState(false);
+    const set = (key) => (event) => setForm((f) => ({ ...f, [key]: event.target.value }));
+
+    // Phone photos are large, so they are shrunk before saving.
+    const choosePhoto = async (event) => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (!file) return;
+        try {
+            const photo = await logoFileToDataUrl(file, { maxSide: 800, format: 'image/jpeg' });
+            setForm((f) => ({ ...f, photo }));
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    };
+
+    const useMyLocation = () => {
+        if (!navigator.geolocation) return showToast('This browser cannot share your location', 'error');
+        setLocating(true);
+        navigator.geolocation.getCurrentPosition(
+            ({ coords }) => {
+                setForm((f) => ({ ...f, location: `${coords.latitude.toFixed(6)}, ${coords.longitude.toFixed(6)}` }));
+                setLocating(false);
+            },
+            () => {
+                setLocating(false);
+                showToast('Could not read your location. Check the browser permission', 'error');
+            },
+            { enableHighAccuracy: true, timeout: 10000 }
+        );
+    };
+
+    const submit = async (event) => {
+        event.preventDefault();
+        const next = {};
+        if (!form.name.trim()) next.name = 'Enter the name';
+        if (!form.date) next.date = 'Choose the visit date';
+        if (digitsOnly(form.mobile).length < 10) next.mobile = 'Enter a valid number';
+        if (form.whatsapp.trim() && digitsOnly(form.whatsapp).length < 10) next.whatsapp = 'Enter a valid WhatsApp number';
+        setErrors(next);
+        if (Object.keys(next).length) return;
+
+        setBusy(true);
+        try {
+            if (editing) await visitsApi.update(form);
+            else await visitsApi.create(form);
+            showToast(editing ? 'Visit updated' : 'Visit added');
+            onSaved();
+        } catch (err) {
+            showToast(err.message || 'Could not save', 'error');
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <Modal
+            as="form"
+            title={editing ? 'Edit party visit' : 'Add party visit'}
+            onClose={onClose}
+            onSubmit={submit}
+            footer={(
+                <>
+                    <button type="button" className="btn" onClick={onClose}>Cancel</button>
+                    <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Saving...' : editing ? 'Save changes' : 'Add visit'}</button>
+                </>
+            )}
+        >
+            <div className="form-grid">
+                <div className="field span-2">
+                    <span className="field-label">Photo</span>
+                    <div className="photo-field">
+                        <div className="visit-photo-preview">
+                            {form.photo ? <img src={form.photo} alt="Visit" /> : <Camera aria-hidden="true" />}
+                        </div>
+                        <div className="page-actions">
+                            <label className="btn btn-sm" style={{ cursor: 'pointer' }}>
+                                <ImagePlus /> {form.photo ? 'Change photo' : 'Upload photo'}
+                                <input type="file" accept="image/png,image/jpeg,image/webp" onChange={choosePhoto} className="sr-only" />
+                            </label>
+                            {form.photo && <button type="button" className="btn btn-sm btn-ghost" onClick={() => setForm((f) => ({ ...f, photo: '' }))}><Trash2 /> Remove</button>}
+                        </div>
+                    </div>
+                </div>
+                <Field label="Name" required error={errors.name} htmlFor="pv-name" className="span-2"><input id="pv-name" className="input" maxLength={200} value={form.name} onChange={set('name')} /></Field>
+                <Field label="Date" required error={errors.date} htmlFor="pv-date"><input id="pv-date" className="input" type="date" value={form.date} onChange={set('date')} /></Field>
+                <Field label="Time" htmlFor="pv-time"><input id="pv-time" className="input" type="time" value={form.time} onChange={set('time')} /></Field>
+                <Field label="Number" required error={errors.mobile} htmlFor="pv-mobile"><input id="pv-mobile" className="input" type="tel" maxLength={20} value={form.mobile} onChange={set('mobile')} /></Field>
+                <Field label="WhatsApp number" error={errors.whatsapp} htmlFor="pv-whatsapp"><input id="pv-whatsapp" className="input" type="tel" maxLength={20} value={form.whatsapp} onChange={set('whatsapp')} /></Field>
+                <Field label="Email" htmlFor="pv-email" className="span-2"><input id="pv-email" className="input" type="email" maxLength={150} value={form.email} onChange={set('email')} /></Field>
+                <Field label="Location" htmlFor="pv-location" className="span-2">
+                    <input id="pv-location" className="input" maxLength={500} value={form.location} onChange={set('location')} placeholder="Address or Google Maps link" />
+                    <div>
+                        <button type="button" className="btn btn-sm" onClick={useMyLocation} disabled={locating}><LocateFixed /> {locating ? 'Finding location...' : 'Use my current location'}</button>
+                    </div>
+                </Field>
+            </div>
+        </Modal>
+    );
+}
+
+// Every visit to one party, whatever the year, with all details and photos.
+function PartyHistory({ visit, visits, onPhoto, onClose }) {
+    return (
+        <Modal title={`${visit.name} · ${visits.length} ${visits.length === 1 ? 'visit' : 'visits'}`} size="lg" onClose={onClose}>
+            <div className="visit-history">
+                {visits.map((v) => (
+                    <div key={v.id} className="visit-history-item">
+                        {v.photo && <img src={v.photo} alt={`Visit on ${v.dateText}`} onClick={() => onPhoto(v)} />}
+                        <dl>
+                            <dt>S.No</dt><dd>{v.sno}</dd>
+                            <dt>Name</dt><dd>{v.name}</dd>
+                            <dt>Date</dt><dd><b>{formatDate(v.date)}</b>{v.timeText && `, ${v.timeText}`}</dd>
+                            <dt>Number</dt><dd><a href={`tel:${v.mobile}`}>{v.mobile}</a></dd>
+                            <dt>WhatsApp</dt><dd>{v.whatsapp ? <a href={whatsappUrl(v.whatsapp)} target="_blank" rel="noreferrer">{v.whatsapp}</a> : '-'}</dd>
+                            <dt>Email</dt><dd>{v.email ? <a href={`mailto:${v.email}`}>{v.email}</a> : '-'}</dd>
+                            <dt>Location</dt><dd>{v.location ? <a href={locationLink(v.location)} target="_blank" rel="noreferrer">{v.location}</a> : '-'}</dd>
+                        </dl>
+                    </div>
+                ))}
+            </div>
+        </Modal>
+    );
+}
+
+const TABLE_COLUMNS = [
+    { key: 'sno', label: 'S.No', minWidth: 85 },
+    { key: 'dateText', label: 'Date', minWidth: 125 },
+    { key: 'timeText', label: 'Time', minWidth: 100 },
+    { key: 'name', label: 'Name', minWidth: 130 },
+    { key: 'mobile', label: 'Number', minWidth: 130 },
+    { key: 'whatsapp', label: 'WhatsApp', minWidth: 130 },
+    { key: 'email', label: 'Email', minWidth: 140 },
+    { key: 'location', label: 'Location', minWidth: 140 }
+];
+const labelOf = (key) => TABLE_COLUMNS.find((c) => c.key === key)?.label || key;
+
+const EXPORT_COLUMNS = [{ key: 'sno', label: 'S.No', type: 'number' }, ...VISIT_COLUMNS];
+const PAGE_SIZES = [50, 100, 250, 500];
+
+const lastDigits = (number) => digitsOnly(number).slice(-10);
+const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+// A year such as 2024 is looked up in the date, not inside phone numbers that happen to contain it.
+const matches = (visit, word) => {
+    const text = [visit.name, visit.email, visit.location, visit.dateText, visit.date, formatDate(visit.date)].join(' ').toLowerCase();
+    if (/^(19|20)\d\d$/.test(word)) return text.includes(word);
+    return `${text} ${visit.mobile} ${visit.whatsapp}`.includes(word);
+};
+
+export default function PartyVisits() {
+    const confirm = useConfirm();
+    const { user } = useAuth();
+    const [searchParams] = useSearchParams();
+    // dateText / timeText are what the table shows, filters and exports: 14-12-2026, 2:05 pm
+    const { data: visits, loading, error, reload } = useLoad(async () => (await visitsApi.list()).map((v) => ({
+        ...v, dateText: v.date.split('-').reverse().join('-'), timeText: formatTime(v.time)
+    })));
+    const [query, setQuery] = useState(() => searchParams.get('q') || '');
+    const [year, setYear] = useState('');
+    const columnFilter = useColumnFilters();
+    const [oldestFirst, setOldestFirst] = useState(false);
+    const [editing, setEditing] = useState(null); // a visit, or 'new'
+    const [history, setHistory] = useState(null); // visit whose party's history is open
+    const [photo, setPhoto] = useState(null); // visit whose photo is open
+    const [showBulk, setShowBulk] = useState(false);
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
+    const listRef = useRef(null);
+
+    // A link from the header search can arrive while this page is already open.
+    const linkedQuery = searchParams.get('q');
+    useEffect(() => { if (linkedQuery) setQuery(linkedQuery); }, [linkedQuery]);
+
+    const years = useMemo(() => [...new Set((visits || []).map((v) => v.date.slice(0, 4)))].sort().reverse(), [visits]);
+    // Rows matching the search box and year, before the column filters.
+    const searched = useMemo(() => {
+        const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+        return (visits || []).filter((v) => (!year || v.date.startsWith(year)) && words.every((word) => matches(v, word)));
+    }, [visits, query, year]);
+    const { filters } = columnFilter;
+    const visible = useMemo(() => {
+        const rows = filterRows(searched, filters);
+        return oldestFirst ? [...rows].reverse() : rows; // the server sends the latest visit first
+    }, [searched, filters, oldestFirst]);
+    const loadValues = useCallback(async (column, search) => distinctValues(filterRows(searched, filters, column), column, search), [searched, filters]);
+
+    const historyVisits = useMemo(() => (history
+        ? visits.filter((v) => sameName(v.name, history.name) || (lastDigits(history.mobile) && lastDigits(v.mobile) === lastDigits(history.mobile)))
+        : []), [visits, history]);
+
+    // Only the table is paged: download, export, print and share use every visible row.
+    const pageCount = Math.max(1, Math.ceil(visible.length / pageSize));
+    const currentPage = Math.min(page, pageCount);
+    const firstRow = (currentPage - 1) * pageSize;
+    const pageRows = visible.slice(firstRow, firstRow + pageSize);
+    useEffect(() => { setPage(1); }, [query, year, filters, oldestFirst, pageSize]);
+    const goTo = (next) => {
+        setPage(next);
+        listRef.current?.scrollIntoView({ block: 'start' });
+    };
+
+    const tableColumns = TABLE_COLUMNS.map((c) => (c.key !== 'dateText' ? c : {
+        ...c,
+        heading: <button type="button" className="sort" onClick={() => setOldestFirst((v) => !v)} title={oldestFirst ? 'Oldest first' : 'Latest first'}>{c.label} {oldestFirst ? <ArrowUp /> : <ArrowDown />}</button>
+    }));
+
+    const remove = async (visit) => {
+        const ok = await confirm({
+            title: 'Delete this visit?',
+            message: `The visit to ${visit.name} on ${formatDate(visit.date)} is removed. This cannot be undone.`,
+            confirmLabel: 'Delete visit',
+            danger: true
+        });
+        if (!ok) return;
+        try {
+            await visitsApi.remove(visit.id);
+            showToast('Visit deleted');
+            reload({ silent: true });
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    };
+
+    const headers = EXPORT_COLUMNS.map((c) => c.label);
+    const toRows = () => visible.map((v) => EXPORT_COLUMNS.map((c) => v[c.exportKey || c.key]));
+    const csvName = `party-visits-${todayIso()}.csv`;
+
+    const print = () => printTableReport({
+        title: 'Party Visit Details',
+        subtitle: `${visible.length.toLocaleString('en-IN')} visits.`,
+        headers,
+        rows: toRows(),
+        landscape: true
+    });
+
+    // Opens the device's share window with the list as a file; copies the list where that is not supported.
+    const share = async () => {
+        const file = new File([csvBlob(headers, toRows())], csvName, { type: 'text/csv' });
+        try {
+            if (navigator.canShare?.({ files: [file] })) {
+                await navigator.share({ title: 'Party Visit Details', files: [file] });
+            } else {
+                await navigator.clipboard.writeText([headers, ...toRows()].map((row) => row.join('\t')).join('\n'));
+                showToast(`Copied ${visible.length} visits. Paste them in Excel, WhatsApp or email.`);
+            }
+        } catch (err) {
+            if (err.name !== 'AbortError') showToast('Could not share. Use Download CSV instead.', 'error');
+        }
+    };
+
+    if (error) return <ErrorState message={error} onRetry={reload} />;
+
+    const filtering = Boolean(query.trim() || year || columnFilter.activeCount);
+    const clearAll = () => { setQuery(''); setYear(''); columnFilter.clear(); };
+    const addButton = canCreate(user) && <button type="button" className="btn btn-primary" onClick={() => setEditing('new')}><Plus /> Add New</button>;
+    const nothingShown = visible.length === 0;
+
+    return (
+        <div>
+            <PageHeader title="Party Visit Details" subtitle={visits ? `${visible.length.toLocaleString('en-IN')} ${filtering ? 'matching' : 'total'} visits` : ''}>
+                {canCreate(user) && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Import Excel</button>}
+                {addButton}
+                <button type="button" className="btn" onClick={() => downloadCsv(csvName, headers, toRows())} disabled={nothingShown}><Download /> Download CSV</button>
+                <ExportButton filename="party-visits" count={visible.length} getSheets={() => [{ name: 'Party Visits', columns: EXPORT_COLUMNS, records: visible }]} />
+                <button type="button" className="btn" onClick={print} disabled={nothingShown}><Printer /> Print</button>
+                <button type="button" className="btn" onClick={share} disabled={nothingShown}><Share2 /> Share</button>
+            </PageHeader>
+
+            <div className="toolbar">
+                <div className="search-field grow">
+                    <Search aria-hidden="true" />
+                    <input className="input" placeholder="Search by party name, number, email, location, date or year" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search visits" />
+                </div>
+                <select className="select" style={{ width: 'auto' }} value={year} onChange={(e) => setYear(e.target.value)} aria-label="Filter by year">
+                    <option value="">All years</option>
+                    {years.map((y) => <option key={y}>{y}</option>)}
+                </select>
+            </div>
+
+            <FilterChips filter={columnFilter} labelOf={labelOf} searchText={query} onClearSearch={() => setQuery('')} />
+
+            {loading && !visits ? <Loading label="Loading visits..." /> : visits.length === 0 ? (
+                <div className="card">
+                    <EmptyState icon={MapPin} title="No party visits yet" action={addButton}>Add the visits made to parties here.</EmptyState>
+                </div>
+            ) : (
+                <>
+                <div className="card paged-list" ref={listRef}>
+                    <div className="table-wrap">
+                        <table className="table stack compact">
+                            <FilterHead
+                                columns={tableColumns}
+                                filter={columnFilter}
+                                loadValues={loadValues}
+                                after={[<th key="photo">Photo</th>, <th key="actions" className="actions">Actions</th>]}
+                            />
+                            <tbody>
+                                {nothingShown && (
+                                    <tr>
+                                        <td colSpan={TABLE_COLUMNS.length + 2} style={{ textAlign: 'center', padding: '40px 12px', color: 'var(--text-2)' }}>
+                                            No visits match. <button type="button" className="btn btn-sm" onClick={clearAll} style={{ marginLeft: 8 }}>Clear filters</button>
+                                        </td>
+                                    </tr>
+                                )}
+                                {pageRows.map((v) => (
+                                    <tr key={v.id}>
+                                        <td data-label="S.No">{v.sno}</td>
+                                        <td data-label="Date" style={{ whiteSpace: 'nowrap' }}>{v.dateText}</td>
+                                        <td data-label="Time" style={{ whiteSpace: 'nowrap' }}>{v.timeText || '-'}</td>
+                                        <td data-label="Name">{v.name}</td>
+                                        <td data-label="Number"><a href={`tel:${v.mobile}`}>{v.mobile}</a></td>
+                                        <td data-label="WhatsApp">{v.whatsapp ? <a href={whatsappUrl(v.whatsapp)} target="_blank" rel="noreferrer">{v.whatsapp}</a> : '-'}</td>
+                                        <td data-label="Email" style={{ overflowWrap: 'anywhere' }}>{v.email ? <a href={`mailto:${v.email}`}>{v.email}</a> : '-'}</td>
+                                        <td data-label="Location" style={{ overflowWrap: 'anywhere' }}>{v.location ? <a href={locationLink(v.location)} target="_blank" rel="noreferrer">{v.location}</a> : '-'}</td>
+                                        <td data-label="Photo">
+                                            {v.photo ? (
+                                                <button type="button" className="visit-thumb" onClick={() => setPhoto(v)} aria-label={`View photo of ${v.name}`}>
+                                                    <img src={v.photo} alt="" />
+                                                </button>
+                                            ) : '-'}
+                                        </td>
+                                        <td className="actions">
+                                            <div className="row-actions">
+                                                <button type="button" className="icon-btn" onClick={() => setHistory(v)} title="All visits of this party" aria-label={`All visits of ${v.name}`}><Eye /></button>
+                                                {canEdit(user) && <button type="button" className="icon-btn" onClick={() => setEditing(v)} title="Edit" aria-label={`Edit visit ${v.sno}`}><Pencil /></button>}
+                                                {canDelete(user) && <button type="button" className="icon-btn danger" onClick={() => remove(v)} title="Delete" aria-label={`Delete visit ${v.sno}`}><Trash2 /></button>}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                {!nothingShown && (
+                    <div className="sheet-pager">
+                        <span>Showing <b>{firstRow + 1}–{firstRow + pageRows.length}</b> of <b>{visible.length.toLocaleString('en-IN')}</b></span>
+                        <label className="sheet-pager-size">
+                            Rows per page
+                            <select className="input" value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))}>
+                                {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
+                            </select>
+                        </label>
+                        <div className="sheet-pager-nav">
+                            <button type="button" className="btn" onClick={() => goTo(currentPage - 1)} disabled={currentPage <= 1} aria-label="Previous page"><ChevronLeft size={16} /></button>
+                            <span>Page {currentPage} of {pageCount}</span>
+                            <button type="button" className="btn" onClick={() => goTo(currentPage + 1)} disabled={currentPage >= pageCount} aria-label="Next page"><ChevronRight size={16} /></button>
+                        </div>
+                    </div>
+                )}
+                </>
+            )}
+
+            {editing && (
+                <VisitForm
+                    visit={editing === 'new' ? null : editing}
+                    onClose={() => setEditing(null)}
+                    onSaved={() => { setEditing(null); reload({ silent: true }); }}
+                />
+            )}
+            {showBulk && (
+                <BulkUploadModal
+                    title="Import party visits"
+                    columns={VISIT_COLUMNS}
+                    hint="Write dates as 14-12-2026 (day first). S.No is given automatically. Photos are added later with Edit."
+                    onUpload={visitsApi.bulkCreate}
+                    onDone={() => reload({ silent: true })}
+                    onClose={() => setShowBulk(false)}
+                />
+            )}
+            {history && <PartyHistory visit={history} visits={historyVisits} onPhoto={(v) => { setHistory(null); setPhoto(v); }} onClose={() => setHistory(null)} />}
+            {photo && (
+                <Modal title={`${photo.name} · ${formatDate(photo.date)}`} size="lg" onClose={() => setPhoto(null)}>
+                    <img className="visit-photo-full" src={photo.photo} alt={`Visit to ${photo.name}`} />
+                </Modal>
+            )}
+        </div>
+    );
+}

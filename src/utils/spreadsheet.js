@@ -70,7 +70,11 @@ const normalize = (text) => String(text ?? '').toLowerCase().replace(/[^a-z0-9]/
 
 const cellToString = (cell) => {
     if (cell === null || cell === undefined) return '';
-    if (cell instanceof Date) return cell.toISOString().slice(0, 10);
+    if (cell instanceof Date) {
+        // Excel stores a time without a date as a moment on its day zero (1899/1900).
+        const iso = cell.toISOString();
+        return cell.getUTCFullYear() <= 1900 ? iso.slice(11, 16) : iso.slice(0, 10);
+    }
     return String(cell).trim();
 };
 

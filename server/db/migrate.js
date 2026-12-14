@@ -24,7 +24,8 @@ const COLUMN_UPGRADES = [
     ['calls', 'nickname', 'VARCHAR(150) NULL'],
     ['calls', 'machine_number', 'VARCHAR(100) NULL'],
     ['calls', 'address', 'TEXT NULL'],
-    ['calls', 'requirement', 'TEXT NULL']
+    ['calls', 'requirement', 'TEXT NULL'],
+    ['party_visits', 'sno', 'INT NULL']
 ];
 
 async function applyColumnUpgrades(conn, database) {
@@ -37,6 +38,18 @@ async function applyColumnUpgrades(conn, database) {
             await conn.query(`ALTER TABLE \`${table}\` ADD COLUMN \`${column}\` ${definition}`);
         }
     }
+}
+
+// Visits saved before serial numbers existed get the next free ones, oldest entry first.
+async function numberOldVisits(conn) {
+    await conn.query(
+        `UPDATE party_visits v
+         JOIN (
+             SELECT id, ROW_NUMBER() OVER (ORDER BY created_at, id) + (SELECT COALESCE(MAX(sno), 0) FROM party_visits) AS n
+             FROM party_visits WHERE sno IS NULL
+         ) AS numbered ON numbered.id = v.id
+         SET v.sno = numbered.n`
+    );
 }
 
 // Keep the default salesperson records aligned with the Sales Department team.
@@ -83,6 +96,7 @@ export async function migrate() {
         await conn.query(`USE \`${database}\``);
         await conn.query(schema);
         await applyColumnUpgrades(conn, database);
+        await numberOldVisits(conn);
         await syncDefaultSalesTeam(conn);
     } finally {
         await conn.end();

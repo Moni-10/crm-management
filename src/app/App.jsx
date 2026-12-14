@@ -18,6 +18,7 @@ import Login from '../pages/Login/Login';
 import Machines from '../pages/Machines/Machines';
 import Parties from '../pages/Parties/Parties';
 import PartyDetail from '../pages/PartyDetail/PartyDetail';
+import PartyVisits from '../pages/PartyVisits/PartyVisits';
 import Quotations from '../pages/Quotations/Quotations';
 import Reports from '../pages/Reports/Reports';
 import Salespersons from '../pages/Salespersons/Salespersons';
@@ -71,6 +72,7 @@ function AppRoutes() {
                         <Route path="salespersons/:id" element={<SalespersonDetail />} />
                         <Route path="parties" element={<Parties />} />
                         <Route path="parties/:id" element={<PartyDetail />} />
+                        <Route path="party-visits" element={<PartyVisits />} />
                         <Route path="quotations" element={<Quotations />} />
                         <Route path="machines" element={<Machines />} />
                         <Route path="calling-details" element={<CallingDetails />} />

@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, Printer, Search, Share2, Trash2, Upload, X, Edit2, Plus } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Download, Printer, Search, Share2, Trash2, Upload, X, Edit2, Plus } from 'lucide-react';
 import { importedDataApi } from '../../api';
 import { PrintPreviousDataReport } from './PrintPreviousDataReport';
 import { isFilterActive } from '../../components/filters/columnFilters';
@@ -35,6 +35,28 @@ const SearchInput = memo(({ searchText, onSearchChange }) => {
     );
 });
 
+// The date column also holds notes ("visited 22-6-26"), so it stays a text box with a calendar button.
+// A picked date replaces the date at the end of the text, or is added after the text.
+function DateTextInput({ value, onChange, placeholder }) {
+    const pickerRef = useRef(null);
+    const pick = (e) => {
+        if (!e.target.value) return;
+        const date = e.target.value.split('-').reverse().join('-');
+        const note = String(value).replace(/\d{1,2}[-/.]\d{1,2}([-/.]\d{2,4})?\s*$/, '').trim();
+        onChange(note ? `${note} ${date}` : date);
+        e.target.value = '';
+    };
+    return (
+        <div style={{ position: 'relative', display: 'flex', gap: 8 }}>
+            <input type="text" className="input" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
+            <button type="button" className="btn" onClick={() => pickerRef.current.showPicker()} title="Choose a date" aria-label="Choose a date" style={{ flexShrink: 0 }}>
+                <CalendarDays size={18} />
+            </button>
+            <input ref={pickerRef} type="date" onChange={pick} tabIndex={-1} aria-hidden="true" style={{ position: 'absolute', right: 0, bottom: 0, width: 40, height: 1, opacity: 0, pointerEvents: 'none' }} />
+        </div>
+    );
+}
+
 const PRINT_LIMIT = 10000;
 const PAGE_SIZES = [25, 50, 100];
 const IMPORT_CHUNK = 2000;
@@ -58,6 +80,8 @@ export default function ImportedData() {
     const [editingId, setEditingId] = useState(null);
     const [formData, setFormData] = useState({});
     const [formFields, setFormFields] = useState([]);
+    const [formSheet, setFormSheet] = useState(''); // file a new row is added to
+    const [formError, setFormError] = useState('');
     const columnFilter = useColumnFilters(() => setPage(1));
     const [reloadKey, setReloadKey] = useState(0);
     const [loadedOnce, setLoadedOnce] = useState(false);
@@ -250,6 +274,8 @@ export default function ImportedData() {
         setFormFields(fields);
         setFormData(fields.reduce((acc, f) => ({ ...acc, [f]: '' }), {}));
         setEditingId(null);
+        setFormSheet(filterSheet);
+        setFormError('');
         setShowAddModal(true);
     };
 
@@ -261,7 +287,10 @@ export default function ImportedData() {
     };
 
     const handleSaveData = async () => {
-        if (!filterSheet) {
+        if (!editingId) {
+            if (!formSheet) return setFormError('Choose the file to add this row to');
+            if (!Object.values(formData).some((v) => String(v).trim())) return setFormError('Fill in at least one field');
+        } else if (!filterSheet) {
             setNotice({ type: 'error', text: 'Please select a sheet first' });
             return;
         }
@@ -276,8 +305,8 @@ export default function ImportedData() {
                 }
             } else {
                 // Add new
-                await importedDataApi.import(filterSheet, [formData], { append: true });
-                setNotice({ type: 'success', text: 'New row added successfully' });
+                await importedDataApi.import(formSheet, [formData], { append: true });
+                setNotice({ type: 'success', text: `New row added at the end of "${formSheet}"` });
             }
             setShowAddModal(false);
             setFormData({});
@@ -470,7 +499,16 @@ export default function ImportedData() {
                             </button>
                         </div>
 
-                        {filterSheet && (
+                        {!editingId && (
+                            <div style={{ marginBottom: 12 }}>
+                                <label htmlFor="row-file" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6, color: 'var(--text-1)' }}>File *</label>
+                                <select id="row-file" className="input" value={formSheet} onChange={(e) => { setFormSheet(e.target.value); setFormError(''); }}>
+                                    <option value="">Choose a file</option>
+                                    {result.sheets.map((sheet) => <option key={sheet} value={sheet}>{sheet}</option>)}
+                                </select>
+                            </div>
+                        )}
+                        {editingId && filterSheet && (
                             <div style={{ marginBottom: 16, padding: 12, background: 'var(--primary-soft)', borderRadius: 8, fontSize: 13 }}>
                                 <strong>Sheet:</strong> {filterSheet}
                             </div>
@@ -480,19 +518,28 @@ export default function ImportedData() {
                             {formFields.map((field) => (
                                 <div key={field}>
                                     <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6, color: 'var(--text-1)' }}>
-                                        {field}
+                                        {columnLabel(field)}
                                     </label>
-                                    <input
-                                        type="text"
-                                        className="input"
-                                        value={formData[field] || ''}
-                                        onChange={(e) => setFormData({ ...formData, [field]: e.target.value })}
-                                        placeholder={`Enter ${field}`}
-                                    />
+                                    {columnLabel(field) === 'Date' ? (
+                                        <DateTextInput
+                                            value={formData[field] || ''}
+                                            onChange={(value) => setFormData((f) => ({ ...f, [field]: value }))}
+                                            placeholder={`Enter ${columnLabel(field)}`}
+                                        />
+                                    ) : (
+                                        <input
+                                            type="text"
+                                            className="input"
+                                            value={formData[field] || ''}
+                                            onChange={(e) => setFormData({ ...formData, [field]: e.target.value })}
+                                            placeholder={`Enter ${columnLabel(field)}`}
+                                        />
+                                    )}
                                 </div>
                             ))}
                         </div>
 
+                        {formError && <div className="alert error" role="alert" style={{ marginBottom: 12 }}>{formError}</div>}
                         <div style={{ display: 'flex', gap: 12 }}>
                             <button className="btn" onClick={handleSaveData} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
                                 💾 Save

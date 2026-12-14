@@ -193,3 +193,19 @@ CREATE TABLE IF NOT EXISTS website_enquiries (
     updated_at DATETIME NOT NULL,
     INDEX idx_enquiry_sno (sno)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS party_visits (
+    id VARCHAR(40) PRIMARY KEY,
+    sno INT NULL,
+    name VARCHAR(200) NOT NULL,
+    visit_date DATE NOT NULL,
+    visit_time VARCHAR(5) NULL,
+    mobile VARCHAR(20) NOT NULL,
+    whatsapp VARCHAR(20) NULL,
+    email VARCHAR(150) NULL,
+    location VARCHAR(500) NULL,
+    photo MEDIUMTEXT NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    INDEX idx_visit_date (visit_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
