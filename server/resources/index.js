@@ -6,6 +6,7 @@ import { parties } from './parties.js';
 import { quotations } from './quotations.js';
 import { salespersons } from './salespersons.js';
 import { visits } from './visits.js';
+import { websites } from './websites.js';
 
 // URL segment -> resource. Order matters for backups: parents before children.
-export const resources = { salespersons, parties, machines, quotations, events, calls, enquiries, visits };
+export const resources = { salespersons, parties, machines, quotations, events, calls, enquiries, visits, websites };

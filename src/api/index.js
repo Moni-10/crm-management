@@ -18,6 +18,7 @@ export const quotationsApi = createResourceApi('quotations');
 export const eventsApi = createResourceApi('events');
 export const enquiriesApi = createResourceApi('enquiries');
 export const visitsApi = createResourceApi('visits');
+export const websitesApi = createResourceApi('websites');
 // Calling Data can hold very large sheets: search/filter/paging run on the server.
 export const callsApi = {
     ...createResourceApi('calls'),

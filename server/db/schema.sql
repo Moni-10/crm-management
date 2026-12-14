@@ -216,6 +216,17 @@ CREATE TABLE IF NOT EXISTS website_enquiries (
     INDEX idx_enquiry_sno (sno)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS websites (
+    id VARCHAR(40) PRIMARY KEY,
+    name VARCHAR(200) NOT NULL,
+    url VARCHAR(500) NULL,
+    renewal_date DATE NULL,
+    notes TEXT NULL,
+    created_by VARCHAR(40) NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS party_visits (
     id VARCHAR(40) PRIMARY KEY,
     sno INT NULL,

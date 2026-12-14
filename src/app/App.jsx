@@ -27,6 +27,7 @@ import SalespersonDetail from '../pages/Salespersons/SalespersonDetail';
 import Search from '../pages/Search/Search';
 import Settings from '../pages/Settings/Settings';
 import WebsiteEnquiries from '../pages/WebsiteEnquiries/WebsiteEnquiries';
+import Websites from '../pages/Websites/Websites';
 import { canView } from '../utils/roleCheck';
 
 const centered = {
@@ -86,6 +87,7 @@ function AppRoutes() {
                         <Route path="machines" element={<Section name="parties"><Machines /></Section>} />
                         <Route path="calling-details" element={<Section name="calls"><CallingDetails /></Section>} />
                         <Route path="website-enquiries" element={<Section name="enquiries"><WebsiteEnquiries /></Section>} />
+                        <Route path="websites" element={<Section name="websites"><Websites /></Section>} />
                         <Route path="imported-data" element={<Section name="importedData"><ImportedData /></Section>} />
                         <Route path="calendar" element={<Section name="events"><Calendar /></Section>} />
                         <Route path="followups" element={<Section name="events"><FollowUps /></Section>} />

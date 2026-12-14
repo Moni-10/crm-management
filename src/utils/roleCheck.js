@@ -1,6 +1,6 @@
 // Mirrors server/auth/permissions.js. The server has the final say; this only decides which pages and buttons show.
 // What each role may do is set in Settings > Roles. Sections: parties (with machines), salespersons, visits,
-// enquiries, calls, quotations, events, importedData, reports, backup.
+// enquiries, websites, calls, quotations, events, importedData, reports, backup.
 export const isAdmin = (user) => user?.role === 'admin';
 
 const allows = (user, section, action) => {
