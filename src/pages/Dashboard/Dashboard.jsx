@@ -29,7 +29,8 @@ const COMPANY_INFO = {
                 { id: 101, name: 'Vedant Tripathi', designation: 'Digital Marketing Expert', email: 'vedant@mmw.in', phone: '9810011010', avatar: '👨‍💻' },
                 { id: 102, name: 'Nishu Kashyap', designation: 'Full Stack Developer', email: 'nishu@mmw.in', phone: '9810011011', avatar: '👩‍💻' },
                 { id: 103, name: 'Laxmi Singh', designation: 'WordPress Developer', email: 'laxmi@mmw.in', phone: '9810011012', avatar: '👩‍💻' },
-                { id: 104, name: 'Bhupender Singh', designation: 'SEO Intern', email: 'bhupender@mmw.in', phone: '9810011013', avatar: '👨‍💻' }
+                { id: 104, name: 'Bhupender Singh', designation: 'SEO Intern', email: 'bhupender@mmw.in', phone: '9810011013', avatar: '👨‍💻' },
+                { id: 105, name: 'Karmajeet Kaur', designation: 'SEO Intern', email: 'karmajeet@mmw.in', phone: '', avatar: '🧑‍💻' }
             ]
         },
         {
@@ -477,16 +478,20 @@ export default function Dashboard() {
                                             <div className="member-details">
                                                 <div className="member-name">{emp.name}</div>
                                                 <div className="member-role">{emp.designation}</div>
-                                                <div className="member-contact">
-                                                    <a href={`mailto:${emp.email}`} className="contact-link" title="Email">
-                                                        <Mail size={14} /> {emp.email}
-                                                    </a>
-                                                </div>
-                                                <div className="member-contact">
-                                                    <a href={`tel:${emp.phone}`} className="contact-link" title="Phone">
-                                                        <Phone size={14} /> {emp.phone}
-                                                    </a>
-                                                </div>
+                                                {emp.email && (
+                                                    <div className="member-contact">
+                                                        <a href={`mailto:${emp.email}`} className="contact-link" title="Email">
+                                                            <Mail size={14} /> {emp.email}
+                                                        </a>
+                                                    </div>
+                                                )}
+                                                {emp.phone && (
+                                                    <div className="member-contact">
+                                                        <a href={`tel:${emp.phone}`} className="contact-link" title="Phone">
+                                                            <Phone size={14} /> {emp.phone}
+                                                        </a>
+                                                    </div>
+                                                )}
                                             </div>
                                             <div className="member-actions">
                                                 <button type="button" className="icon-btn sm" title="Edit"><Edit2 size={16} /></button>
