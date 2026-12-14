@@ -184,7 +184,7 @@ export default function CallingDetails() {
 
     // Opened from the header search (?q=9876543210) or from a salesperson's page (?new=1&handledBy=Rahul).
     const [searchParams] = useSearchParams();
-    const [showForm, setShowForm] = useState(() => searchParams.get('new') === '1');
+    const [showForm, setShowForm] = useState(() => searchParams.get('new') === '1' && canCreate(user, 'calls'));
     const [showImport, setShowImport] = useState(false);
     const [editingId, setEditingId] = useState(null);
     const [formData, setFormData] = useState(() => ({ ...emptyForm(), handledBy: searchParams.get('handledBy') || '' }));
@@ -415,7 +415,7 @@ export default function CallingDetails() {
             )}
 
             <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
-                {canBulkUpload(user) && (
+                {canBulkUpload(user, 'calls') && (
                     <button className="btn" onClick={() => setShowImport(!showImport)} disabled={busy} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <Upload size={18} /> Import Excel
                     </button>
@@ -429,7 +429,7 @@ export default function CallingDetails() {
                 <button className="btn" onClick={() => setShowShare(true)} disabled={result.total === 0} style={{ display: 'flex', alignItems: 'center', gap: 8 }} title="Share calling data">
                     <Share2 size={18} /> Share
                 </button>
-                {canCreate(user) && (
+                {canCreate(user, 'calls') && (
                     <button className="btn btn-primary" onClick={openNewCall} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <Plus size={18} /> New Call
                     </button>
@@ -535,7 +535,7 @@ export default function CallingDetails() {
                                     {loading ? 'Loading calls…' : (
                                         <>
                                             No calls found.{' '}
-                                            <button type="button" className="sheet-link" onClick={openNewCall}>Add a call</button>
+                                            {canCreate(user, 'calls') && <button type="button" className="sheet-link" onClick={openNewCall}>Add a call</button>}
                                         </>
                                     )}
                                 </td>
@@ -549,14 +549,14 @@ export default function CallingDetails() {
                                         </td>
                                     ))}
                                     <td className="sheet-actions">
-                                        {(canEdit(user, call) || canDelete(user)) && (
+                                        {(canEdit(user, 'calls', call) || canDelete(user, 'calls')) && (
                                             <>
-                                                {canEdit(user, call) && (
+                                                {canEdit(user, 'calls', call) && (
                                                     <button type="button" className="icon-btn sm" onClick={() => handleEdit(call)} title="Edit" aria-label={`Edit call with ${call.partyName}`}>
                                                         <Edit2 size={16} />
                                                     </button>
                                                 )}
-                                                {canDelete(user) && (
+                                                {canDelete(user, 'calls') && (
                                                     <button type="button" className="icon-btn sm danger" onClick={() => handleDelete(call)} title="Delete" aria-label={`Delete call with ${call.partyName}`}>
                                                         <Trash2 size={16} />
                                                     </button>

@@ -1,4 +1,5 @@
 import { HttpError } from '../lib/mapping.js';
+import { can } from './permissions.js';
 import { verifyToken } from './token.js';
 import { findUserById, passwordVersion } from './users.js';
 
@@ -32,9 +33,6 @@ export function requireAdmin(req, res, next) {
     return next();
 }
 
-export function requireMember(req, res, next) {
-    if (req.user?.role !== 'admin' && req.user?.role !== 'member') {
-        return next(new HttpError(403, 'Access denied'));
-    }
-    return next();
-}
+// Checks the user's role (Settings > Roles). Editing depends on the record, so that route checks it itself.
+export const requirePermission = (section, action) => (req, res, next) =>
+    next(can(req.user, section, action) ? undefined : new HttpError(403, 'Your role does not allow this'));

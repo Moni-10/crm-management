@@ -9,6 +9,7 @@ import { FilterChips, FilterHead } from '../../components/filters/FilterHead';
 import { useColumnFilters } from '../../components/filters/useColumnFilters';
 import { EmptyState, ErrorState, Field, Loading, Modal, PageHeader, useConfirm } from '../../components/ui';
 import { ENQUIRY_COLUMNS } from '../../config/columns';
+import { optional } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useLoad } from '../../hooks/useLoad';
 import { showToast, todayIso } from '../../utils/helpers';
@@ -115,7 +116,7 @@ export default function WebsiteEnquiries() {
     const { user } = useAuth();
     const [searchParams] = useSearchParams();
     const { data, loading, error, reload } = useLoad(async () => {
-        const [enquiries, salespersons] = await Promise.all([enquiriesApi.list(), salespersonsApi.list()]);
+        const [enquiries, salespersons] = await Promise.all([enquiriesApi.list(), optional(salespersonsApi.list())]);
         return { enquiries, salespersons: salespersons.map((s) => s.fullName) };
     });
     const [query, setQuery] = useState(() => searchParams.get('q') || '');
@@ -212,13 +213,13 @@ export default function WebsiteEnquiries() {
 
     const filtering = Boolean(query.trim() || columnFilter.activeCount);
     const clearAll = () => { setQuery(''); columnFilter.clear(); };
-    const addButton = canCreate(user) && <button type="button" className="btn btn-primary" onClick={() => setEditing('new')}><Plus /> Add New</button>;
+    const addButton = canCreate(user, 'enquiries') && <button type="button" className="btn btn-primary" onClick={() => setEditing('new')}><Plus /> Add New</button>;
     const nothingShown = visible.length === 0;
 
     return (
         <div>
             <PageHeader title="Website Enquiry" subtitle={enquiries ? `${visible.length.toLocaleString('en-IN')} ${filtering ? 'matching' : 'total'} enquiries` : ''}>
-                {canBulkUpload(user) && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Import Excel</button>}
+                {canBulkUpload(user, 'enquiries') && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Import Excel</button>}
                 {addButton}
                 <button type="button" className="btn" onClick={() => downloadCsv(csvName, headers, toRows())} disabled={nothingShown}><Download /> Download CSV</button>
                 <ExportButton filename="website-enquiries" count={visible.length} getSheets={() => [{ name: 'Website Enquiry', columns: EXPORT_COLUMNS, records: visible }]} />
@@ -278,8 +279,8 @@ export default function WebsiteEnquiries() {
                                         <td data-label="Noted" style={{ whiteSpace: 'pre-line', overflowWrap: 'break-word' }}>{e.noted || '-'}</td>
                                         <td className="actions">
                                             <div className="row-actions">
-                                                {canEdit(user, e) && <button type="button" className="icon-btn" onClick={() => setEditing(e)} title="Edit" aria-label={`Edit enquiry ${e.sno}`}><Pencil /></button>}
-                                                {canDelete(user) && <button type="button" className="icon-btn danger" onClick={() => remove(e)} title="Delete" aria-label={`Delete enquiry ${e.sno}`}><Trash2 /></button>}
+                                                {canEdit(user, 'enquiries', e) && <button type="button" className="icon-btn" onClick={() => setEditing(e)} title="Edit" aria-label={`Edit enquiry ${e.sno}`}><Pencil /></button>}
+                                                {canDelete(user, 'enquiries') && <button type="button" className="icon-btn danger" onClick={() => remove(e)} title="Delete" aria-label={`Delete enquiry ${e.sno}`}><Trash2 /></button>}
                                             </div>
                                         </td>
                                     </tr>

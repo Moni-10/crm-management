@@ -68,7 +68,12 @@ export const adminApi = {
     createUser: (data) => http.post('/admin/users', data),
     updateUser: (id, data) => http.put(`/admin/users/${encodeURIComponent(id)}`, data),
     resetUserPassword: (id, password) => http.post(`/admin/users/${encodeURIComponent(id)}/reset-password`, { password }),
-    deleteUser: (id) => http.delete(`/admin/users/${encodeURIComponent(id)}`)
+    deleteUser: (id) => http.delete(`/admin/users/${encodeURIComponent(id)}`),
+    // Roles: each call answers { id, roles, sections }
+    listRoles: () => http.get('/admin/roles'),
+    createRole: (data) => http.post('/admin/roles', data),
+    updateRole: (id, data) => http.put(`/admin/roles/${encodeURIComponent(id)}`, data),
+    deleteRole: (id) => http.delete(`/admin/roles/${encodeURIComponent(id)}`)
 };
 
 export const backupApi = {

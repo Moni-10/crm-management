@@ -1,12 +1,12 @@
 import { Router } from 'express';
-import { requireAdmin } from '../auth/middleware.js';
+import { requireAdmin, requirePermission } from '../auth/middleware.js';
 import { logActivity } from '../lib/activity.js';
 import { resources } from '../resources/index.js';
 
 const router = Router();
 
 // Full export: { exportedAt, salespersons: [], parties: [], ... }
-router.get('/', async (req, res, next) => {
+router.get('/', requirePermission('backup', 'view'), async (req, res, next) => {
     try {
         const data = { exportedAt: new Date().toISOString() };
         for (const [name, resource] of Object.entries(resources)) {

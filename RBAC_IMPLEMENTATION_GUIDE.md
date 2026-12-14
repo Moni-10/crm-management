@@ -2,13 +2,21 @@
 
 ## Overview
 
-This CRM now has a complete role-based access control system with two roles:
-- **Admin**: Full access to view, create, edit, and delete all CRM data
-- **Member**: Views everything; adds parties, machines, quotations, follow-ups/events, calls, website enquiries and party visits; edits only the records they added. Cannot delete, bulk upload, restore a backup, or change salespersons, company details or users
+Roles are made and edited in **Settings > Roles** (admins only), then given to people in **Settings > Users**.
 
-The server stores who added each record in `created_by`. Records added before this column existed have no owner, so only an admin can edit them.
+- **Admin** is built in, always has full access, and cannot be changed. Users, roles, company details, Restore, and changes to Previous Data are always admin only.
+- **Member** is built in and can be edited, but not deleted. It starts with: see everything, add records, edit only their own, no delete or Excel upload, and view-only salespersons.
+- Any other role is made by an admin. For each section it sets See, Add, Edit (No / Only their own / Everyone's), Delete and Upload Excel.
 
-> The member checklists further down were written when members were view-only. Where they disagree with this section, this section is right.
+Where it lives:
+- `server/auth/permissions.js`: the sections, the Member defaults and `can(user, section, action, record)`
+- `server/auth/roles.js`: the `access_roles` table, plus creating, changing and deleting roles
+- `requirePermission(section, action)` in `server/auth/middleware.js` protects the routes
+- `src/utils/roleCheck.js` mirrors the same rules to show or hide pages and buttons
+
+The server stores who added each record in `created_by`. Records added before this column existed have no owner, so a role limited to "Only their own" cannot edit them.
+
+> The notes further down describe the first version, when the two roles were fixed in code. Where they disagree with this section, this section is right.
 
 ## Implementation Summary
 

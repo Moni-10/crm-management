@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { Lock } from 'lucide-react';
 import { healthApi } from '../api';
 import Layout from '../components/layout/Layout';
-import { ConfirmProvider, Loading, Toaster } from '../components/ui';
+import { ConfirmProvider, EmptyState, Loading, Toaster } from '../components/ui';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { CompanyProvider } from '../context/CompanyContext';
 import { ThemeProvider } from '../context/ThemeContext';
@@ -26,6 +27,7 @@ import SalespersonDetail from '../pages/Salespersons/SalespersonDetail';
 import Search from '../pages/Search/Search';
 import Settings from '../pages/Settings/Settings';
 import WebsiteEnquiries from '../pages/WebsiteEnquiries/WebsiteEnquiries';
+import { canView } from '../utils/roleCheck';
 
 const centered = {
     display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center',
@@ -56,6 +58,13 @@ function RequireAuth() {
     return <Outlet />;
 }
 
+// A page the user's role may not see (Settings > Roles) says so instead of opening.
+function Section({ name, children }) {
+    const { user } = useAuth();
+    if (canView(user, name)) return children;
+    return <div className="card"><EmptyState icon={Lock} title="You don't have access to this page">Ask an admin if you need it.</EmptyState></div>;
+}
+
 function AppRoutes() {
     return (
         <BrowserRouter>
@@ -68,20 +77,20 @@ function AppRoutes() {
                         <Route path="company" element={<CompanyTeam />} />
                         <Route path="company-profile" element={<CompanyProfile />} />
                         <Route path="search" element={<Search />} />
-                        <Route path="salespersons" element={<Salespersons />} />
-                        <Route path="salespersons/:id" element={<SalespersonDetail />} />
-                        <Route path="parties" element={<Parties />} />
-                        <Route path="parties/:id" element={<PartyDetail />} />
-                        <Route path="party-visits" element={<PartyVisits />} />
-                        <Route path="quotations" element={<Quotations />} />
-                        <Route path="machines" element={<Machines />} />
-                        <Route path="calling-details" element={<CallingDetails />} />
-                        <Route path="website-enquiries" element={<WebsiteEnquiries />} />
-                        <Route path="imported-data" element={<ImportedData />} />
-                        <Route path="calendar" element={<Calendar />} />
-                        <Route path="followups" element={<FollowUps />} />
-                        <Route path="reports" element={<Reports />} />
-                        <Route path="backup" element={<Backup />} />
+                        <Route path="salespersons" element={<Section name="salespersons"><Salespersons /></Section>} />
+                        <Route path="salespersons/:id" element={<Section name="salespersons"><SalespersonDetail /></Section>} />
+                        <Route path="parties" element={<Section name="parties"><Parties /></Section>} />
+                        <Route path="parties/:id" element={<Section name="parties"><PartyDetail /></Section>} />
+                        <Route path="party-visits" element={<Section name="visits"><PartyVisits /></Section>} />
+                        <Route path="quotations" element={<Section name="quotations"><Quotations /></Section>} />
+                        <Route path="machines" element={<Section name="parties"><Machines /></Section>} />
+                        <Route path="calling-details" element={<Section name="calls"><CallingDetails /></Section>} />
+                        <Route path="website-enquiries" element={<Section name="enquiries"><WebsiteEnquiries /></Section>} />
+                        <Route path="imported-data" element={<Section name="importedData"><ImportedData /></Section>} />
+                        <Route path="calendar" element={<Section name="events"><Calendar /></Section>} />
+                        <Route path="followups" element={<Section name="events"><FollowUps /></Section>} />
+                        <Route path="reports" element={<Section name="reports"><Reports /></Section>} />
+                        <Route path="backup" element={<Section name="backup"><Backup /></Section>} />
                         <Route path="settings" element={<Settings />} />
                     </Route>
                 </Route>

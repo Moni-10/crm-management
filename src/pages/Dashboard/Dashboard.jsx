@@ -6,9 +6,11 @@ import {
 } from 'lucide-react';
 import { activityApi, callsApi, eventsApi, partiesApi, quotationsApi, salespersonsApi } from '../../api';
 import { Avatar, Badge, EmptyState, ErrorState } from '../../components/ui';
+import { optional } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useLoad } from '../../hooks/useLoad';
 import { formatCompactCurrency, formatDate, formatDateTime, todayIso } from '../../utils/helpers';
+import { canCreate, canView } from '../../utils/roleCheck';
 import { remindersEnabled } from '../Settings/Settings';
 import MiniCalendar from './MiniCalendar';
 import WeatherCard from './WeatherCard';
@@ -112,13 +114,15 @@ function HeroGear({ className }) {
     );
 }
 
+const NO_CALLS = { items: [], total: 0 };
+
 export default function Dashboard() {
     const { user } = useAuth();
     const today = todayIso();
     const { data, loading, error, reload } = useLoad(async () => {
         const [parties, salespersons, quotations, events, activity, calls, callsToday] = await Promise.all([
-            partiesApi.list(), salespersonsApi.list(), quotationsApi.list(), eventsApi.list(), activityApi.recent(8),
-            callsApi.query({ page: 1, pageSize: 6 }), callsApi.query({ date: today, page: 1, pageSize: 1 })
+            optional(partiesApi.list()), optional(salespersonsApi.list()), optional(quotationsApi.list()), optional(eventsApi.list()), activityApi.recent(8),
+            optional(callsApi.query({ page: 1, pageSize: 6 }), NO_CALLS), optional(callsApi.query({ date: today, page: 1, pageSize: 1 }), NO_CALLS)
         ]);
         return { parties, salespersons, quotations, events, activity, calls, callsToday: callsToday.total };
     });
@@ -211,21 +215,21 @@ export default function Dashboard() {
                     <h1>{greeting()}, <span className="dash-grad">{user.name.split(' ')[0]}</span></h1>
                     <p>Here is how sales are moving today.</p>
                     <div className="dash-hero-actions">
-                        <Link to="/calling-details?new=1" className="btn dash-btn-light"><PhoneCall /> Log a call</Link>
-                        <Link to="/quotations?new=1" className="btn dash-btn-ghost"><FilePlus2 /> New quotation</Link>
-                        <Link to="/parties?add=1" className="btn dash-btn-ghost"><Plus /> Add party</Link>
+                        {canCreate(user, 'calls') && <Link to="/calling-details?new=1" className="btn dash-btn-light"><PhoneCall /> Log a call</Link>}
+                        {canCreate(user, 'quotations') && <Link to="/quotations?new=1" className="btn dash-btn-ghost"><FilePlus2 /> New quotation</Link>}
+                        {canCreate(user, 'parties') && <Link to="/parties?add=1" className="btn dash-btn-ghost"><Plus /> Add party</Link>}
                     </div>
                 </div>
                 <div className="dash-hero-figures">
-                    <Link to="/calling-details" className="dash-fig">
+                    {canView(user, 'calls') && <Link to="/calling-details" className="dash-fig">
                         <b>{fmt(callsToday)}</b><span>Calls today</span>
-                    </Link>
-                    <Link to="/quotations" className="dash-fig">
+                    </Link>}
+                    {canView(user, 'quotations') && <Link to="/quotations" className="dash-fig">
                         <b>{formatCompactCurrency(view.openValue)}</b><span>Open quotations</span>
-                    </Link>
-                    <Link to="/followups" className="dash-fig">
+                    </Link>}
+                    {canView(user, 'events') && <Link to="/followups" className="dash-fig">
                         <b>{fmt(view.pending)}</b><span>Follow-ups due</span>
-                    </Link>
+                    </Link>}
                 </div>
             </section>
 
@@ -245,16 +249,16 @@ export default function Dashboard() {
             )}
 
             <div className="kpi-grid">
-                <StatTile to="/parties" label="Parties" value={fmt(parties.length)} note={`+${view.newParties} this month`} up={view.newParties > 0} icon={Building2} tone="c" />
-                <StatTile to="/salespersons" label="Salespersons" value={fmt(salespersons.length)} note="On the team" icon={Users} tone="m" />
-                <StatTile to="/calling-details" label="Calling Data" value={fmt(calls.total)} note={`${fmt(callsToday)} today`} up={callsToday > 0} icon={PhoneCall} tone="y" />
-                <StatTile to="/quotations" label="Quotations" value={fmt(quotations.length)} note={`${formatCompactCurrency(view.openValue)} open`} icon={FileText} tone="k" />
-                <StatTile to="/parties" label="Active clients" value={fmt(view.activeParties)} note={`of ${fmt(parties.length)} parties`} icon={Star} tone="g" />
-                <StatTile to="/followups" label="Follow-ups" value={fmt(view.pending)} note="Pending" icon={Clock} tone="p" />
+                {canView(user, 'parties') && <StatTile to="/parties" label="Parties" value={fmt(parties.length)} note={`+${view.newParties} this month`} up={view.newParties > 0} icon={Building2} tone="c" />}
+                {canView(user, 'salespersons') && <StatTile to="/salespersons" label="Salespersons" value={fmt(salespersons.length)} note="On the team" icon={Users} tone="m" />}
+                {canView(user, 'calls') && <StatTile to="/calling-details" label="Calling Data" value={fmt(calls.total)} note={`${fmt(callsToday)} today`} up={callsToday > 0} icon={PhoneCall} tone="y" />}
+                {canView(user, 'quotations') && <StatTile to="/quotations" label="Quotations" value={fmt(quotations.length)} note={`${formatCompactCurrency(view.openValue)} open`} icon={FileText} tone="k" />}
+                {canView(user, 'parties') && <StatTile to="/parties" label="Active clients" value={fmt(view.activeParties)} note={`of ${fmt(parties.length)} parties`} icon={Star} tone="g" />}
+                {canView(user, 'events') && <StatTile to="/followups" label="Follow-ups" value={fmt(view.pending)} note="Pending" icon={Clock} tone="p" />}
             </div>
 
             <div className="dash-grid">
-                <div className="col-8 card dash-card">
+                {canView(user, 'quotations') && <div className="col-8 card dash-card">
                     <div className="card-head">
                         <h3><ChartNoAxesColumn aria-hidden="true" /> Quotation pipeline</h3>
                         <Link to="/quotations" className="card-link">View all <ArrowUpRight /></Link>
@@ -269,9 +273,9 @@ export default function Dashboard() {
                             </div>
                         )}
                     </div>
-                </div>
+                </div>}
 
-                <div className="col-4 card dash-card">
+                {canView(user, 'salespersons') && <div className="col-4 card dash-card">
                     <div className="card-head">
                         <h3><Trophy aria-hidden="true" /> Team leaderboard</h3>
                         <Link to="/salespersons" className="card-link">Team <ArrowUpRight /></Link>
@@ -291,11 +295,11 @@ export default function Dashboard() {
                             </ol>
                         )}
                     </div>
-                </div>
+                </div>}
             </div>
 
             <div className="dash-grid">
-                <div className="col-6 card dash-card">
+                {canView(user, 'quotations') && <div className="col-6 card dash-card">
                     <div className="card-head">
                         <h3>💻 Technical Team Pipeline</h3>
                     </div>
@@ -312,9 +316,9 @@ export default function Dashboard() {
                             </div>
                         )}
                     </div>
-                </div>
+                </div>}
 
-                <div className="col-6 card dash-card">
+                {canView(user, 'quotations') && <div className="col-6 card dash-card">
                     <div className="card-head">
                         <h3>📈 Sales Team Pipeline</h3>
                     </div>
@@ -331,21 +335,21 @@ export default function Dashboard() {
                             </div>
                         )}
                     </div>
-                </div>
+                </div>}
             </div>
 
             <div className="dash-grid">
-                <div className="col-7 card dash-card">
+                {canView(user, 'calls') && <div className="col-7 card dash-card">
                     <div className="card-head">
                         <h3><PhoneCall aria-hidden="true" /> Recent calls</h3>
                         <Link to="/calling-details" className="card-link">Calling Data <ArrowUpRight /></Link>
                     </div>
                     {calls.items.length === 0 ? (
                         <div className="quick-actions-grid">
-                            <Link to="/parties?add=1" className="quick-action tone-blue"><span><Building2 /></span><div><strong>Add new party</strong><small>Create a customer profile</small></div><ArrowUpRight /></Link>
-                            <Link to="/quotations?new=1" className="quick-action tone-orange"><span><FilePlus2 /></span><div><strong>New quotation</strong><small>Prepare a sales quote</small></div><ArrowUpRight /></Link>
-                            <Link to="/calling-details?new=1" className="quick-action tone-green"><span><PhoneCall /></span><div><strong>Log a call</strong><small>Record customer discussion</small></div><ArrowUpRight /></Link>
-                            <Link to="/calendar" className="quick-action tone-purple"><span><CalendarDays /></span><div><strong>Schedule event</strong><small>Add meeting or reminder</small></div><ArrowUpRight /></Link>
+                            {canCreate(user, 'parties') && <Link to="/parties?add=1" className="quick-action tone-blue"><span><Building2 /></span><div><strong>Add new party</strong><small>Create a customer profile</small></div><ArrowUpRight /></Link>}
+                            {canCreate(user, 'quotations') && <Link to="/quotations?new=1" className="quick-action tone-orange"><span><FilePlus2 /></span><div><strong>New quotation</strong><small>Prepare a sales quote</small></div><ArrowUpRight /></Link>}
+                            {canCreate(user, 'calls') && <Link to="/calling-details?new=1" className="quick-action tone-green"><span><PhoneCall /></span><div><strong>Log a call</strong><small>Record customer discussion</small></div><ArrowUpRight /></Link>}
+                            {canCreate(user, 'events') && <Link to="/calendar" className="quick-action tone-purple"><span><CalendarDays /></span><div><strong>Schedule event</strong><small>Add meeting or reminder</small></div><ArrowUpRight /></Link>}
                         </div>
                     ) : (
                         <ul className="call-list">
@@ -366,9 +370,9 @@ export default function Dashboard() {
                             ))}
                         </ul>
                     )}
-                </div>
+                </div>}
 
-                <div className="col-5 card dash-card">
+                {canView(user, 'quotations') && <div className="col-5 card dash-card">
                     <div className="card-head">
                         <h3><FileText aria-hidden="true" /> Recent quotations</h3>
                         <Link to="/quotations" className="card-link">View all <ArrowUpRight /></Link>
@@ -391,11 +395,11 @@ export default function Dashboard() {
                             </table>
                         </div>
                     )}
-                </div>
+                </div>}
             </div>
 
             <div className="dash-grid">
-                <div className="col-4"><MiniCalendar events={events} /></div>
+                {canView(user, 'events') && <div className="col-4"><MiniCalendar events={events} /></div>}
                 <div className="col-4"><WeatherCard /></div>
                 <div className="col-4 card dash-card" style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
                     <div className="card-head">

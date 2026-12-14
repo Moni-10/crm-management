@@ -7,6 +7,7 @@ import ExportButton from '../../components/bulk/ExportButton';
 import { Badge, EmptyState, ErrorState, Loading, PageHeader, SearchSelect, useConfirm } from '../../components/ui';
 import { PARTY_COLUMNS } from '../../config/columns';
 import { useLoad } from '../../hooks/useLoad';
+import { optional } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { showToast } from '../../utils/helpers';
 import { canBulkUpload, canCreate, canDelete, canEdit } from '../../utils/roleCheck';
@@ -39,7 +40,7 @@ export default function Parties() {
     const [searchParams, setSearchParams] = useSearchParams();
 
     const { data, loading, error, reload } = useLoad(async () => {
-        const [parties, salespersons] = await Promise.all([partiesApi.list(), salespersonsApi.list()]);
+        const [parties, salespersons] = await Promise.all([partiesApi.list(), optional(salespersonsApi.list())]);
         return { parties, salespersons };
     });
 
@@ -47,7 +48,7 @@ export default function Parties() {
     const [filters, setFilters] = useState({ salesperson: searchParams.get('salesperson') || '', status: '', city: '' });
     const [sort, setSort] = useState({ key: 'companyName', dir: 'asc' });
     // false = closed, true = add, object = edit
-    const [formParty, setFormParty] = useState(searchParams.get('add') === '1');
+    const [formParty, setFormParty] = useState(searchParams.get('add') === '1' && canCreate(user, 'parties'));
     const [showBulk, setShowBulk] = useState(false);
 
     const parties = data?.parties;
@@ -109,9 +110,9 @@ export default function Parties() {
                     count={visible.length}
                     getSheets={() => [{ name: 'Parties', columns: PARTY_COLUMNS, records: visible }]}
                 />
-                {canCreate(user) && (
+                {canCreate(user, 'parties') && (
                     <>
-                        {canBulkUpload(user) && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Bulk upload</button>}
+                        {canBulkUpload(user, 'parties') && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Bulk upload</button>}
                         <button type="button" className="btn btn-primary" onClick={() => setFormParty(true)}><Plus /> Add party</button>
                     </>
                 )}
@@ -140,7 +141,7 @@ export default function Parties() {
                     <EmptyState
                         icon={Building2}
                         title={hasFilters ? 'No parties match' : 'No parties yet'}
-                        action={!hasFilters && <button type="button" className="btn btn-primary" onClick={() => setFormParty(true)}><Plus /> Add your first party</button>}
+                        action={!hasFilters && canCreate(user, 'parties') && <button type="button" className="btn btn-primary" onClick={() => setFormParty(true)}><Plus /> Add your first party</button>}
                     >
                         {hasFilters ? 'Try a different search or clear the filters.' : 'Parties are your customers, prospects and dealers.'}
                     </EmptyState>
@@ -173,10 +174,10 @@ export default function Parties() {
                                         <td data-label="Status"><Badge>{p.partyStatus}</Badge></td>
                                         <td data-label="Machines" className="num">{p.machines.length}</td>
                                         <td className="actions" onClick={(e) => e.stopPropagation()}>
-                                            {canEdit(user, p) || canDelete(user) ? (
+                                            {canEdit(user, 'parties', p) || canDelete(user, 'parties') ? (
                                                 <div className="row-actions">
-                                                    {canEdit(user, p) && <button type="button" className="icon-btn" onClick={() => setFormParty(p)} aria-label={`Edit ${p.companyName}`}><Pencil /></button>}
-                                                    {canDelete(user) && <button type="button" className="icon-btn danger" onClick={() => remove(p)} aria-label={`Delete ${p.companyName}`}><Trash2 /></button>}
+                                                    {canEdit(user, 'parties', p) && <button type="button" className="icon-btn" onClick={() => setFormParty(p)} aria-label={`Edit ${p.companyName}`}><Pencil /></button>}
+                                                    {canDelete(user, 'parties') && <button type="button" className="icon-btn danger" onClick={() => remove(p)} aria-label={`Delete ${p.companyName}`}><Trash2 /></button>}
                                                 </div>
                                             ) : null}
                                         </td>

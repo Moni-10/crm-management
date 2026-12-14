@@ -133,6 +133,16 @@ CREATE TABLE IF NOT EXISTS users (
     UNIQUE KEY uq_user_email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Roles made in Settings > Roles. users.role holds the id. "admin" is built in and not stored here.
+CREATE TABLE IF NOT EXISTS access_roles (
+    id VARCHAR(20) PRIMARY KEY,
+    name VARCHAR(60) NOT NULL,
+    permissions TEXT NOT NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    UNIQUE KEY uq_access_role_name (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS company (
     id TINYINT PRIMARY KEY,
     name VARCHAR(200) NOT NULL,

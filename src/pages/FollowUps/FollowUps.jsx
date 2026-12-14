@@ -4,10 +4,11 @@ import { Check, Clock, MessageCircle, Pencil, Phone, Plus } from 'lucide-react';
 import { eventsApi, partiesApi, salespersonsApi } from '../../api';
 import EventModal from '../../components/events/EventModal';
 import { Badge, EmptyState, ErrorState, Loading, PageHeader } from '../../components/ui';
+import { optional } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useLoad } from '../../hooks/useLoad';
 import { formatDate, showToast, todayIso, whatsappUrl } from '../../utils/helpers';
-import { canEdit } from '../../utils/roleCheck';
+import { canCreate, canEdit } from '../../utils/roleCheck';
 
 const SECTIONS = [
     { id: 'overdue', label: 'Overdue', tone: 'danger' },
@@ -20,7 +21,7 @@ const SECTIONS = [
 export default function FollowUps() {
     const { user } = useAuth();
     const { data, loading, error, reload } = useLoad(async () => {
-        const [events, parties, salespersons] = await Promise.all([eventsApi.list(), partiesApi.list(), salespersonsApi.list()]);
+        const [events, parties, salespersons] = await Promise.all([eventsApi.list(), optional(partiesApi.list()), optional(salespersonsApi.list())]);
         return { events, parties, salespersons };
     });
     const [modal, setModal] = useState(null);
@@ -61,7 +62,7 @@ export default function FollowUps() {
     return (
         <div>
             <PageHeader title="Follow-ups" subtitle={`${items.length} waiting`}>
-                <button type="button" className="btn btn-primary" onClick={() => setModal({ defaults: { eventType: 'followup' } })}><Plus /> Schedule follow-up</button>
+                {canCreate(user, 'events') && <button type="button" className="btn btn-primary" onClick={() => setModal({ defaults: { eventType: 'followup' } })}><Plus /> Schedule follow-up</button>}
             </PageHeader>
 
             {items.length === 0 ? (
@@ -95,8 +96,8 @@ export default function FollowUps() {
                                                 <div className="row-actions">
                                                     {item.party && <a className="icon-btn" href={`tel:${item.party.primaryMobile}`} aria-label={`Call ${item.party.companyName}`}><Phone /></a>}
                                                     {item.party && <a className="icon-btn" href={whatsappUrl(item.party.whatsappNumber || item.party.primaryMobile)} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${item.party.companyName}`}><MessageCircle /></a>}
-                                                    {item.kind === 'event' && canEdit(user, item.source) && <button type="button" className="icon-btn" onClick={() => setModal({ event: item.source })} aria-label="Edit"><Pencil /></button>}
-                                                    {canEdit(user, item.source) && <button type="button" className="btn btn-sm" onClick={() => markDone(item)}><Check /> Done</button>}
+                                                    {item.kind === 'event' && canEdit(user, 'events', item.source) && <button type="button" className="icon-btn" onClick={() => setModal({ event: item.source })} aria-label="Edit"><Pencil /></button>}
+                                                    {canEdit(user, item.kind === 'event' ? 'events' : 'parties', item.source) && <button type="button" className="btn btn-sm" onClick={() => markDone(item)}><Check /> Done</button>}
                                                 </div>
                                             </li>
                                         ))}

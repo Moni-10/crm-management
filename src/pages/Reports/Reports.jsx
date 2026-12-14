@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { BarChart3, Cog, FileText, MapPin, Printer, Users } from 'lucide-react';
 import { machinesApi, partiesApi, quotationsApi, salespersonsApi } from '../../api';
+import { optional } from '../../api/client';
 import ExportButton from '../../components/bulk/ExportButton';
 import { ErrorState, Loading, PageHeader } from '../../components/ui';
 import { useLoad } from '../../hooks/useLoad';
@@ -73,7 +74,7 @@ function buildReport(id, { parties, salespersons, machines, quotations }) {
 export default function Reports() {
     const [active, setActive] = useState('salesperson');
     const { data, loading, error, reload } = useLoad(async () => {
-        const [parties, salespersons, machines, quotations] = await Promise.all([partiesApi.list(), salespersonsApi.list(), machinesApi.list(), quotationsApi.list()]);
+        const [parties, salespersons, machines, quotations] = await Promise.all([optional(partiesApi.list()), optional(salespersonsApi.list()), optional(machinesApi.list()), optional(quotationsApi.list())]);
         return { parties, salespersons, machines, quotations };
     });
 

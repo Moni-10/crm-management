@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { partiesApi, quotationsApi, salespersonsApi } from '../../api';
 import { Avatar, Badge, EmptyState, ErrorState, Loading, Modal, useConfirm } from '../../components/ui';
+import { optional } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useLoad } from '../../hooks/useLoad';
 import { formatCurrency, formatDate, showToast, whatsappUrl } from '../../utils/helpers';
@@ -12,7 +13,7 @@ import { directionsLink, mapsLink } from '../../utils/maps';
 import { buildPartyReportHtml } from '../../utils/partyReport';
 import { buildShareMessage, SHARE_FIELDS, SHARE_TYPES } from '../../utils/partyShare';
 import { printHtml } from '../../utils/printHtml';
-import { canDelete, canEdit } from '../../utils/roleCheck';
+import { canCreate, canDelete, canEdit, canView } from '../../utils/roleCheck';
 import PartyForm from '../Parties/PartyForm';
 
 function Info({ label, children }) {
@@ -83,7 +84,7 @@ export default function PartyDetail() {
     const [editing, setEditing] = useState(false);
 
     const { data, loading, error, reload } = useLoad(async () => {
-        const [party, quotations, salespersons] = await Promise.all([partiesApi.get(id), quotationsApi.list(), salespersonsApi.list()]);
+        const [party, quotations, salespersons] = await Promise.all([partiesApi.get(id), optional(quotationsApi.list()), optional(salespersonsApi.list())]);
         return { party, quotations: quotations.filter((q) => q.partyId === id), salespersons };
     }, null);
 
@@ -144,8 +145,8 @@ export default function PartyDetail() {
                 {maps && <button type="button" className="btn" onClick={copyLocation}><Copy /> Copy location</button>}
                 <button type="button" className="btn" onClick={() => setSharing(true)}><Share2 /> Share</button>
                 <button type="button" className="btn" onClick={() => printHtml(buildPartyReportHtml(party, quotations))}><Printer /> Print / PDF</button>
-                {canEdit(user, party) && <button type="button" className="btn btn-ghost" onClick={() => setEditing(true)}><Pencil /> Edit</button>}
-                {canDelete(user) && <button type="button" className="btn btn-ghost" onClick={remove}><Trash2 /> Delete</button>}
+                {canEdit(user, 'parties', party) && <button type="button" className="btn btn-ghost" onClick={() => setEditing(true)}><Pencil /> Edit</button>}
+                {canDelete(user, 'parties') && <button type="button" className="btn btn-ghost" onClick={remove}><Trash2 /> Delete</button>}
             </div>
 
             <div className="detail-grid">
@@ -212,10 +213,10 @@ export default function PartyDetail() {
                         </dl>
                     </div>
 
-                    <div className="card">
+                    {canView(user, 'quotations') && <div className="card">
                         <div className="card-head">
                             <h3><FileText aria-hidden="true" /> Quotations</h3>
-                            <Link to="/quotations?new=1" className="card-link">New</Link>
+                            {canCreate(user, 'quotations') && <Link to="/quotations?new=1" className="card-link">New</Link>}
                         </div>
                         {quotations.length === 0 ? (
                             <EmptyState title="No quotations yet" />
@@ -232,7 +233,7 @@ export default function PartyDetail() {
                                 ))}
                             </ul>
                         )}
-                    </div>
+                    </div>}
                 </div>
             </div>
 

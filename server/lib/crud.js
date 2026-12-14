@@ -54,6 +54,7 @@ export function createCrud({ table, fields, selectSql, orderBy = 't.created_at',
         table,
         fields,
         decorate,
+        entity,
 
         // Creates each row on its own so one bad row does not block the rest.
         async bulkCreate(records, { createdBy = null } = {}) {

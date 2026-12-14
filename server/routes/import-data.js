@@ -18,7 +18,7 @@ function parseFilters(raw) {
     }
 }
 
-// Get imported data with search + column filters (read-only - allow all authenticated users)
+// Get imported data with search + column filters (changing it is admin only, below)
 router.get('/', async (req, res, next) => {
     try {
         const { q, sheetName } = req.query;

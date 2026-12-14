@@ -1,33 +1,30 @@
 import { Router } from 'express';
 import { HttpError } from '../lib/mapping.js';
-import { requireAdmin, requireMember } from '../auth/middleware.js';
+import { requirePermission } from '../auth/middleware.js';
+import { can, sectionOf } from '../auth/permissions.js';
 import { resources } from '../resources/index.js';
 
 const router = Router();
 
-// Members add records here and edit the ones they added. Everything else (salespersons) is admin only.
-const MEMBER_RESOURCES = new Set(['parties', 'machines', 'quotations', 'events', 'calls', 'enquiries', 'visits']);
-
 const handler = (fn) => (req, res, next) => Promise.resolve(fn(req, res)).catch(next);
 
 for (const [name, resource] of Object.entries(resources)) {
-    const memberWritable = MEMBER_RESOURCES.has(name);
-    const requireWriter = memberWritable ? requireMember : requireAdmin;
-    const owner = (req) => ({ createdBy: memberWritable ? req.user.id : null });
+    // What each role may do here is set in Settings > Roles.
+    const section = sectionOf(name);
+    const allow = (action) => requirePermission(section, action);
+    const owner = (req) => ({ createdBy: req.user.id });
 
-    // GET operations: allow all authenticated users (members can view)
-    router.get(`/${name}`, handler(async (req, res) => {
+    router.get(`/${name}`, allow('view'), handler(async (req, res) => {
         res.json(await resource.list());
     }));
 
-    router.get(`/${name}/:id`, handler(async (req, res) => {
+    router.get(`/${name}/:id`, allow('view'), handler(async (req, res) => {
         const item = await resource.get(req.params.id);
         if (!item) throw new HttpError(404, 'Not found');
         res.json(item);
     }));
 
-    // Bulk upload and DELETE: admin only. CREATE: members too. UPDATE: admins, or the member who added it.
-    router.post(`/${name}/bulk`, requireAdmin, handler(async (req, res) => {
+    router.post(`/${name}/bulk`, allow('upload'), handler(async (req, res) => {
         const records = req.body?.records;
         if (!Array.isArray(records) || records.length === 0) {
             throw new HttpError(400, 'No records to import');
@@ -36,22 +33,25 @@ for (const [name, resource] of Object.entries(resources)) {
         res.json(await resource.bulkCreate(records, owner(req)));
     }));
 
-    router.post(`/${name}`, requireWriter, handler(async (req, res) => {
+    router.post(`/${name}`, allow('add'), handler(async (req, res) => {
         res.status(201).json(await resource.create(req.body || {}, owner(req)));
     }));
 
-    router.put(`/${name}/:id`, requireWriter, handler(async (req, res) => {
+    router.put(`/${name}/:id`, allow('view'), handler(async (req, res) => {
         if (req.user.role !== 'admin') {
             const existing = await resource.get(req.params.id);
             if (!existing) throw new HttpError(404, 'Not found');
-            if (existing.createdBy !== req.user.id) throw new HttpError(403, 'You can only edit records you added');
+            if (!can(req.user, section, 'edit', existing)) {
+                const ownOnly = req.user.permissions[section].edit === 'own';
+                throw new HttpError(403, ownOnly ? 'You can only edit records you added' : 'Your role does not allow this');
+            }
         }
         const item = await resource.update(req.params.id, req.body || {});
         if (!item) throw new HttpError(404, 'Not found');
         res.json(item);
     }));
 
-    router.delete(`/${name}/:id`, requireAdmin, handler(async (req, res) => {
+    router.delete(`/${name}/:id`, allow('delete'), handler(async (req, res) => {
         if (!(await resource.remove(req.params.id))) throw new HttpError(404, 'Not found');
         res.json({ success: true });
     }));

@@ -33,6 +33,19 @@ export function AuthProvider({ children }) {
         return () => { cancelled = true; };
     }, []);
 
+    // Pick up role changes an admin made while this tab was in the background.
+    useEffect(() => {
+        if (status !== 'authed') return undefined;
+        const refresh = () => {
+            if (document.visibilityState !== 'visible') return;
+            authApi.me()
+                .then(({ user: me }) => setUser((current) => (JSON.stringify(current) === JSON.stringify(me) ? current : me)))
+                .catch(() => { /* the next real request reports it */ });
+        };
+        document.addEventListener('visibilitychange', refresh);
+        return () => document.removeEventListener('visibilitychange', refresh);
+    }, [status]);
+
     // Any API call that comes back 401 sends the person to the login screen.
     useEffect(() => {
         setUnauthorizedHandler(logout);

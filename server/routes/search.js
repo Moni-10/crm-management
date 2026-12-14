@@ -1,8 +1,10 @@
 import { Router } from 'express';
+import { can, sectionOf } from '../auth/permissions.js';
 import { resources } from '../resources/index.js';
 
 const router = Router();
 
+// Sections the user's role cannot see come back empty.
 // GET /api/search?q=term&limit=5 -> { salespersons: [], parties: [], machines: [], quotations: [], events: [] }
 router.get('/', async (req, res, next) => {
     try {
@@ -11,7 +13,7 @@ router.get('/', async (req, res, next) => {
         const results = {};
         const names = Object.keys(resources);
         const lists = await Promise.all(
-            names.map((name) => (term ? resources[name].search(term, limit) : []))
+            names.map((name) => (term && can(req.user, sectionOf(name), 'view') ? resources[name].search(term, limit) : []))
         );
         names.forEach((name, i) => { results[name] = lists[i]; });
         res.json(results);

@@ -4,10 +4,11 @@ import { ArrowLeft, ChevronLeft, ChevronRight, Cog, FileDown, FileText, Mail, Ma
 import { callsApi, quotationsApi, salespersonsApi } from '../../api';
 import { quotationText } from '../Quotations/ShareMenu';
 import { Avatar, Badge, EmptyState, ErrorState, Loading, useConfirm } from '../../components/ui';
+import { optional } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useLoad } from '../../hooks/useLoad';
 import { formatCompactCurrency, formatCurrency, formatDate, mailtoUrl, showToast, whatsappUrl } from '../../utils/helpers';
-import { canDelete, canEdit } from '../../utils/roleCheck';
+import { canCreate, canDelete, canEdit, canView } from '../../utils/roleCheck';
 import ClientForm from './ClientForm';
 import ClientShareMenu from './ClientShareMenu';
 
@@ -38,7 +39,7 @@ export default function SalespersonDetail() {
     const { user } = useAuth();
     const { id } = useParams();
     const { data, loading, error, reload } = useLoad(async () => {
-        const [person, quotations] = await Promise.all([salespersonsApi.get(id), quotationsApi.list()]);
+        const [person, quotations] = await Promise.all([salespersonsApi.get(id), optional(quotationsApi.list())]);
         return { person, quotations };
     });
 
@@ -58,7 +59,7 @@ export default function SalespersonDetail() {
     useEffect(() => {
         let cancelled = false;
         setCallsLoading(true);
-        callsApi.query({ salesperson: id, q: search, page, pageSize: PAGE_SIZE })
+        optional(callsApi.query({ salesperson: id, q: search, page, pageSize: PAGE_SIZE }), { items: [], total: 0 })
             .then((res) => { if (!cancelled) { setCalls(res); setCallsError(''); } })
             .catch((err) => { if (!cancelled) setCallsError(err.message); })
             .finally(() => { if (!cancelled) setCallsLoading(false); });
@@ -116,7 +117,7 @@ export default function SalespersonDetail() {
                         </div>
                     </div>
                 </div>
-                <button type="button" className="btn btn-primary" onClick={addClient}><Plus /> Add client</button>
+                {canCreate(user, 'calls') && <button type="button" className="btn btn-primary" onClick={addClient}><Plus /> Add client</button>}
             </section>
 
             <div className="sp-stats">
@@ -156,9 +157,9 @@ export default function SalespersonDetail() {
                             <EmptyState
                                 icon={PhoneCall}
                                 title={search ? 'No client matches' : 'No client calls yet'}
-                                action={!search && <button type="button" className="btn btn-primary" onClick={addClient}><Plus /> Add client</button>}
+                                action={!search && canCreate(user, 'calls') && <button type="button" className="btn btn-primary" onClick={addClient}><Plus /> Add client</button>}
                             >
-                                {search ? 'Try a different search.' : `Calls show here when "Handled By" is ${person.fullName}${person.nickname ? ` or ${person.nickname}` : ''} in Calling Data.`}
+                                {!canView(user, 'calls') ? 'Your role cannot see Calling Data.' : search ? 'Try a different search.' : `Calls show here when "Handled By" is ${person.fullName}${person.nickname ? ` or ${person.nickname}` : ''} in Calling Data.`}
                             </EmptyState>
                         </div>
                     ) : (
@@ -201,8 +202,8 @@ export default function SalespersonDetail() {
                                                 <td className="sheet-notes" title={c.notes}>{c.notes || '—'}</td>
                                                 <td className="sheet-actions">
                                                     <ClientShareMenu client={c} salesperson={person} quotations={data.quotations || []} />
-                                                    {canEdit(user, c) && <button type="button" className="icon-btn sm" onClick={() => setFormClient(c)} title="Edit" aria-label={`Edit ${c.partyName}`}><Pencil size={16} /></button>}
-                                                    {canDelete(user) && <button type="button" className="icon-btn sm danger" onClick={() => removeClient(c)} title="Delete" aria-label={`Delete ${c.partyName}`}><Trash2 size={16} /></button>}
+                                                    {canEdit(user, 'calls', c) && <button type="button" className="icon-btn sm" onClick={() => setFormClient(c)} title="Edit" aria-label={`Edit ${c.partyName}`}><Pencil size={16} /></button>}
+                                                    {canDelete(user, 'calls') && <button type="button" className="icon-btn sm danger" onClick={() => removeClient(c)} title="Delete" aria-label={`Delete ${c.partyName}`}><Trash2 size={16} /></button>}
                                                 </td>
                                             </tr>
                                         ))}
@@ -225,7 +226,7 @@ export default function SalespersonDetail() {
                 </>
             ) : quotations.length === 0 ? (
                 <div className="card">
-                    <EmptyState icon={FileText} title="No quotations yet" action={<Link to="/quotations" className="btn btn-primary"><Plus /> Make a quotation</Link>}>
+                    <EmptyState icon={FileText} title="No quotations yet" action={canCreate(user, 'quotations') && <Link to="/quotations" className="btn btn-primary"><Plus /> Make a quotation</Link>}>
                         Quotations show here when their salesperson is {person.fullName}.
                     </EmptyState>
                 </div>

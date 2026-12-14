@@ -6,6 +6,7 @@ import ExportButton from '../../components/bulk/ExportButton';
 import { Badge, EmptyState, ErrorState, Loading, PageHeader, SearchSelect, useConfirm } from '../../components/ui';
 import { QUOTATION_COLUMNS, QUOTATION_ITEM_COLUMNS } from '../../config/columns';
 import { useLoad } from '../../hooks/useLoad';
+import { optional } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { formatCurrency, formatDate, showToast, todayIso } from '../../utils/helpers';
 import { canCreate, canDelete, canEdit } from '../../utils/roleCheck';
@@ -37,7 +38,7 @@ export default function Quotations() {
     const { user } = useAuth();
     const [searchParams, setSearchParams] = useSearchParams();
     const { data, loading, error, reload } = useLoad(async () => {
-        const [quotations, parties] = await Promise.all([quotationsApi.list(), partiesApi.list()]);
+        const [quotations, parties] = await Promise.all([quotationsApi.list(), optional(partiesApi.list())]);
         return { quotations, parties };
     });
 
@@ -61,11 +62,11 @@ export default function Quotations() {
         } else if (editId) {
             const found = data.quotations.find((q) => q.id === editId);
             // Someone who may not edit this quotation still gets to see it.
-            if (found && canEdit(user, found)) setForm({ initial: found, editingId: found.id });
+            if (found && canEdit(user, 'quotations', found)) setForm({ initial: found, editingId: found.id });
             else if (found) setPrinting({ data: found });
             setSearchParams({}, { replace: true });
         } else if (searchParams.get('new') === '1') {
-            setForm({ initial: blankQuotation(data.quotations), editingId: null });
+            if (canCreate(user, 'quotations')) setForm({ initial: blankQuotation(data.quotations), editingId: null });
             setSearchParams({}, { replace: true });
         }
     }, [data, user, searchParams, setSearchParams]);
@@ -146,7 +147,7 @@ export default function Quotations() {
                                 }
                             ]}
                         />
-                        {canCreate(user) && (
+                        {canCreate(user, 'quotations') && (
                             <button type="button" className="btn btn-primary" onClick={() => setForm({ initial: blankQuotation(quotations), editingId: null })}>
                                 <Plus /> New quotation
                             </button>
@@ -172,7 +173,7 @@ export default function Quotations() {
                             <EmptyState
                                 icon={FileText}
                                 title={hasFilters ? 'No quotations match' : 'No quotations yet'}
-                                action={!hasFilters && <button type="button" className="btn btn-primary" onClick={() => setForm({ initial: blankQuotation(quotations), editingId: null })}><Plus /> Create the first quotation</button>}
+                                action={!hasFilters && canCreate(user, 'quotations') && <button type="button" className="btn btn-primary" onClick={() => setForm({ initial: blankQuotation(quotations), editingId: null })}><Plus /> Create the first quotation</button>}
                             >
                                 {hasFilters ? 'Try a different search or clear the filters.' : 'Create a quotation and print it on your letterhead.'}
                             </EmptyState>
@@ -207,8 +208,8 @@ export default function Quotations() {
                                                             <Printer /> Print
                                                         </button>
                                                         <ShareMenu quotation={q} onDownload={() => setPrinting({ data: q, download: true })} />
-                                                        {canEdit(user, q) && <button type="button" className="icon-btn" onClick={() => setForm({ initial: q, editingId: q.id })} aria-label={`Edit ${q.quotationNumber}`}><Pencil /></button>}
-                                                        {canDelete(user) && <button type="button" className="icon-btn danger" onClick={() => remove(q)} aria-label={`Delete ${q.quotationNumber}`}><Trash2 /></button>}
+                                                        {canEdit(user, 'quotations', q) && <button type="button" className="icon-btn" onClick={() => setForm({ initial: q, editingId: q.id })} aria-label={`Edit ${q.quotationNumber}`}><Pencil /></button>}
+                                                        {canDelete(user, 'quotations') && <button type="button" className="icon-btn danger" onClick={() => remove(q)} aria-label={`Delete ${q.quotationNumber}`}><Trash2 /></button>}
                                                     </div>
                                                 </td>
                                             </tr>

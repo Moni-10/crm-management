@@ -8,7 +8,8 @@ import { migrate } from './db/migrate.js';
 import { pool } from './db/pool.js';
 import { warmImportedData } from './lib/imported-data.js';
 import { ensureAdminUser } from './auth/users.js';
-import { requireAdmin, requireAuth } from './auth/middleware.js';
+import { requireAdmin, requireAuth, requirePermission } from './auth/middleware.js';
+import { ensureMemberRole } from './auth/roles.js';
 import activityRoutes from './routes/activity.js';
 import adminRoutes from './routes/admin.js';
 import authRoutes from './routes/auth.js';
@@ -47,7 +48,7 @@ app.use('/api/search', searchRoutes);
 app.use('/api/activity', activityRoutes);
 app.use('/api/admin', requireAdmin, adminRoutes);
 app.use('/api/calls', callsRoutes); // paged search + fast Excel import; must come before the generic /calls/:id routes
-app.use('/api/import-data', importDataRoutes);
+app.use('/api/import-data', requirePermission('importedData', 'view'), importDataRoutes);
 app.use('/api', crudRoutes);
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
@@ -72,6 +73,7 @@ app.use((error, req, res, next) => {
 
 try {
     await migrate();
+    await ensureMemberRole();
     await ensureAdminUser();
     await ensureCompanyRow();
     app.listen(config.port, () => {

@@ -34,10 +34,19 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
         onUnauthorized();
     }
     if (!response.ok) {
-        throw new Error(data?.error || `Request failed (${response.status})`);
+        const error = new Error(data?.error || `Request failed (${response.status})`);
+        error.status = response.status;
+        throw error;
     }
     return data;
 }
+
+// For extra data a page can do without: a section the user's role cannot see counts as empty.
+export const optional = (promise, empty = []) =>
+    promise.catch((error) => {
+        if (error.status === 403) return empty;
+        throw error;
+    });
 
 export const http = {
     get: (path, options) => request(path, options),

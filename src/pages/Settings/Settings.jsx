@@ -1,19 +1,21 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Building2, Database, Eye, EyeOff, ImagePlus, KeyRound, LogOut, Palette, ShieldAlert, Trash2, User, Users as UsersIcon } from 'lucide-react';
+import { Building2, Database, Eye, EyeOff, ImagePlus, KeyRound, LogOut, Palette, ShieldAlert, ShieldCheck, Trash2, User, Users as UsersIcon } from 'lucide-react';
 import { adminApi } from '../../api';
-import { Field, Modal, PageHeader, useConfirm } from '../../components/ui';
+import { Badge, Field, Modal, PageHeader, useConfirm } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
 import { useCompany } from '../../context/CompanyContext';
 import { useTheme } from '../../context/ThemeContext';
 import { logoFileToDataUrl } from '../../utils/image';
 import { showToast } from '../../utils/helpers';
+import RolesTab from './RolesTab';
 
 const TABS = [
     { id: 'profile', label: 'Profile', icon: User },
     { id: 'company', label: 'Company', icon: Building2, adminOnly: true },
     { id: 'security', label: 'Password', icon: KeyRound },
     { id: 'users', label: 'Users', icon: UsersIcon, adminOnly: true },
+    { id: 'roles', label: 'Roles', icon: ShieldCheck, adminOnly: true },
     { id: 'preferences', label: 'Preferences', icon: Palette },
     { id: 'data', label: 'Data', icon: Database, adminOnly: true }
 ];
@@ -81,7 +83,7 @@ function ProfileTab() {
                     <input id="pf-name" className="input" value={name} onChange={(e) => setName(e.target.value)} />
                 </Field>
                 <Field label="Role" htmlFor="pf-role">
-                    <input id="pf-role" className="input" value={user.role === 'admin' ? 'Admin' : user.role} readOnly />
+                    <input id="pf-role" className="input" value={user.roleName} readOnly />
                 </Field>
                 {user.role !== 'admin' && (
                     <Field label="Email" htmlFor="pf-email" hint="Ask an admin if this needs to change." className="span-2">
@@ -314,6 +316,7 @@ function PreferencesTab() {
 function UsersTab({ currentUser }) {
     const confirm = useConfirm();
     const [users, setUsers] = useState(null);
+    const [roles, setRoles] = useState([]);
     const [loading, setLoading] = useState(true);
     const [showForm, setShowForm] = useState(false);
     const [editingId, setEditingId] = useState(null);
@@ -323,13 +326,15 @@ function UsersTab({ currentUser }) {
 
     const loadUsers = () => {
         setLoading(true);
-        adminApi.listUsers()
-            .then((r) => { setUsers(r.users); setError(''); })
+        Promise.all([adminApi.listUsers(), adminApi.listRoles()])
+            .then(([u, r]) => { setUsers(u.users); setRoles(r.roles); setError(''); })
             .catch((err) => { showToast(err.message, 'error'); setError(err.message); })
             .finally(() => setLoading(false));
     };
 
     useEffect(() => { loadUsers(); }, []);
+
+    const roleName = (id) => roles.find((r) => r.id === id)?.name || 'No role';
 
     const openForm = (user = null) => {
         if (user) {
@@ -392,7 +397,7 @@ function UsersTab({ currentUser }) {
         <>
             <SettingsCard
                 title="Manage users"
-                description="Create member accounts, change roles and reset passwords."
+                description="Create accounts, choose each person's role and reset passwords."
                 footer={<button type="button" className="btn btn-primary" onClick={() => openForm()}>+ Add user</button>}
             >
                 {loading ? (
@@ -415,7 +420,7 @@ function UsersTab({ currentUser }) {
                                     <tr key={user.id}>
                                         <td style={{ textAlign: 'left' }}>{user.name}{user.id === currentUser.id && <span className="badge" style={{ marginLeft: 8 }}>You</span>}</td>
                                         <td style={{ textAlign: 'left' }}>{user.email}</td>
-                                        <td style={{ textAlign: 'left' }}><span style={{ padding: '4px 8px', borderRadius: 4, backgroundColor: user.role === 'admin' ? 'var(--danger-light)' : 'var(--primary-light)', fontSize: '12px', fontWeight: 600 }}>{user.role === 'admin' ? 'Admin' : 'Member'}</span></td>
+                                        <td style={{ textAlign: 'left' }}><Badge plain tone={user.role === 'admin' ? 'danger' : 'info'}>{roleName(user.role)}</Badge></td>
                                         <td style={{ textAlign: 'center' }}>
                                             <button type="button" className="btn btn-sm" onClick={() => openForm(user)} disabled={user.id === currentUser.id} title={user.id === currentUser.id ? 'Cannot edit yourself' : 'Edit user'}>Edit</button>
                                             {user.id !== currentUser.id && (
@@ -455,10 +460,10 @@ function UsersTab({ currentUser }) {
                         <Field label="Password" htmlFor="user-password" hint={editingId ? 'Leave blank to keep current password' : ''} className="span-2">
                             <input id="user-password" className="input" type="password" required={!editingId} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
                         </Field>
-                        <Field label="Role" htmlFor="user-role" className="span-2">
+                        <Field label="Role" htmlFor="user-role" hint="What each role can do is set in the Roles tab." className="span-2">
                             <select id="user-role" className="select" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-                                <option value="member">Member (adds records, edits own)</option>
-                                <option value="admin">Admin (Full Access)</option>
+                                {!roles.some((r) => r.id === form.role) && <option value={form.role}>Choose a role</option>}
+                                {roles.map((r) => <option key={r.id} value={r.id}>{r.name}{r.id === 'admin' ? ' (full access)' : ''}</option>)}
                             </select>
                         </Field>
                     </div>
@@ -605,6 +610,7 @@ export default function Settings() {
                     {active === 'company' && <CompanyTab />}
                     {active === 'security' && <SecurityTab />}
                     {active === 'users' && <UsersTab currentUser={user} />}
+                    {active === 'roles' && <RolesTab />}
                     {active === 'preferences' && <PreferencesTab />}
                     {active === 'data' && <DataTab />}
                 </div>

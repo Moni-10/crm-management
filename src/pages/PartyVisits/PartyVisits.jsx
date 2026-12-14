@@ -295,13 +295,13 @@ export default function PartyVisits() {
 
     const filtering = Boolean(query.trim() || year || columnFilter.activeCount);
     const clearAll = () => { setQuery(''); setYear(''); columnFilter.clear(); };
-    const addButton = canCreate(user) && <button type="button" className="btn btn-primary" onClick={() => setEditing('new')}><Plus /> Add New</button>;
+    const addButton = canCreate(user, 'visits') && <button type="button" className="btn btn-primary" onClick={() => setEditing('new')}><Plus /> Add New</button>;
     const nothingShown = visible.length === 0;
 
     return (
         <div>
             <PageHeader title="Party Visit Details" subtitle={visits ? `${visible.length.toLocaleString('en-IN')} ${filtering ? 'matching' : 'total'} visits` : ''}>
-                {canBulkUpload(user) && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Import Excel</button>}
+                {canBulkUpload(user, 'visits') && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Import Excel</button>}
                 {addButton}
                 <button type="button" className="btn" onClick={() => downloadCsv(csvName, headers, toRows())} disabled={nothingShown}><Download /> Download CSV</button>
                 <ExportButton filename="party-visits" count={visible.length} getSheets={() => [{ name: 'Party Visits', columns: EXPORT_COLUMNS, records: visible }]} />
@@ -365,8 +365,8 @@ export default function PartyVisits() {
                                         <td className="actions">
                                             <div className="row-actions">
                                                 <button type="button" className="icon-btn" onClick={() => setHistory(v)} title="All visits of this party" aria-label={`All visits of ${v.name}`}><Eye /></button>
-                                                {canEdit(user, v) && <button type="button" className="icon-btn" onClick={() => setEditing(v)} title="Edit" aria-label={`Edit visit ${v.sno}`}><Pencil /></button>}
-                                                {canDelete(user) && <button type="button" className="icon-btn danger" onClick={() => remove(v)} title="Delete" aria-label={`Delete visit ${v.sno}`}><Trash2 /></button>}
+                                                {canEdit(user, 'visits', v) && <button type="button" className="icon-btn" onClick={() => setEditing(v)} title="Edit" aria-label={`Edit visit ${v.sno}`}><Pencil /></button>}
+                                                {canDelete(user, 'visits') && <button type="button" className="icon-btn danger" onClick={() => remove(v)} title="Delete" aria-label={`Delete visit ${v.sno}`}><Trash2 /></button>}
                                             </div>
                                         </td>
                                     </tr>

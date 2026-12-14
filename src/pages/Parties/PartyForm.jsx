@@ -4,7 +4,7 @@ import { machinesApi, partiesApi } from '../../api';
 import { Field, Modal, SearchSelect } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
 import { showToast } from '../../utils/helpers';
-import { canDelete, canEdit } from '../../utils/roleCheck';
+import { canCreate, canDelete, canEdit, canView } from '../../utils/roleCheck';
 
 export const PARTY_TYPES = ['Customer', 'Prospect', 'Dealer', 'Distributor'];
 export const PARTY_STATUSES = ['Active', 'Inactive', 'Follow-up'];
@@ -28,7 +28,7 @@ export default function PartyForm({ party, salespersons, onClose, onSaved }) {
     const { user } = useAuth();
     const editing = Boolean(party);
     // A member's party can hold machines someone else added: show those, but leave them alone.
-    const machineLocked = (m) => Boolean(m.id) && !canEdit(user, m);
+    const machineLocked = (m) => Boolean(m.id) && !canEdit(user, 'parties', m);
     const [form, setForm] = useState(() => ({ ...EMPTY_PARTY, ...(party || {}) }));
     const [machines, setMachines] = useState(() => (party?.machines || []).map((m) => ({ ...m })));
     const [busy, setBusy] = useState(false);
@@ -60,7 +60,7 @@ export default function PartyForm({ party, salespersons, onClose, onSaved }) {
         if (!form.companyName.trim()) next.companyName = 'Enter the company name';
         if (!form.partyName.trim()) next.partyName = 'Enter the contact person';
         if (!form.primaryMobile.trim()) next.primaryMobile = 'Enter a mobile number';
-        if (!form.assignedSalesperson) next.assignedSalesperson = 'Choose a salesperson';
+        if (!form.assignedSalesperson && canView(user, 'salespersons')) next.assignedSalesperson = 'Choose a salesperson';
         if (!form.fullAddress.trim()) next.fullAddress = 'Enter the full address';
         setErrors(next);
         return Object.keys(next).length === 0;
@@ -207,12 +207,12 @@ export default function PartyForm({ party, salespersons, onClose, onSaved }) {
                                     <option>Pending</option>
                                 </select>
                             </Field>
-                            {(!m.id || canDelete(user)) && <button type="button" className="icon-btn danger" onClick={() => setMachines((rows) => rows.filter((_, i) => i !== index))} aria-label="Remove machine"><Trash2 /></button>}
+                            {(!m.id || canDelete(user, 'parties')) && <button type="button" className="icon-btn danger" onClick={() => setMachines((rows) => rows.filter((_, i) => i !== index))} aria-label="Remove machine"><Trash2 /></button>}
                         </div>
                     ))}
-                    <div>
+                    {canCreate(user, 'parties') && <div>
                         <button type="button" className="btn btn-sm" onClick={() => setMachines((rows) => [...rows, { ...EMPTY_MACHINE }])}><Plus /> Add machine</button>
-                    </div>
+                    </div>}
                 </div>
             </section>
 

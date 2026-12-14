@@ -7,10 +7,11 @@ import ExportButton from '../../components/bulk/ExportButton';
 import { Avatar, EmptyState, ErrorState, Field, Loading, Modal, PageHeader, useConfirm } from '../../components/ui';
 import { SALESPERSON_COLUMNS } from '../../config/columns';
 import { useLoad } from '../../hooks/useLoad';
+import { optional } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { logoFileToDataUrl } from '../../utils/image';
 import { showToast, whatsappUrl } from '../../utils/helpers';
-import { canManageSalespersons } from '../../utils/roleCheck';
+import { canBulkUpload, canCreate, canDelete, canEdit, canView } from '../../utils/roleCheck';
 
 const EMPTY = { fullName: '', nickname: '', mobile: '', whatsapp: '', email: '', department: '', employeeId: '', photo: '', notes: '' };
 const SALES_DEPARTMENT_NAMES = ['Jaspal', 'Pooja', 'Aman', 'Neha Khan', 'Neha Mishra', 'Muskan', 'Rajwant', 'Renu', 'Satish', 'Swati', 'Uma'];
@@ -113,7 +114,7 @@ export default function Salespersons() {
     const confirm = useConfirm();
     const { user } = useAuth();
     const { data, loading, error, reload } = useLoad(async () => {
-        const [salespersons, parties] = await Promise.all([salespersonsApi.list(), partiesApi.list()]);
+        const [salespersons, parties] = await Promise.all([salespersonsApi.list(), optional(partiesApi.list())]);
         return { salespersons, parties };
     });
     const [query, setQuery] = useState('');
@@ -159,12 +160,8 @@ export default function Salespersons() {
         <div>
             <PageHeader title="Salespersons" subtitle={salespersons ? `${salespersons.length} on the team` : ''}>
                 <ExportButton filename="salespersons" count={visible.length} getSheets={() => [{ name: 'Salespersons', columns: SALESPERSON_COLUMNS, records: visible }]} />
-                {canManageSalespersons(user) && (
-                    <>
-                        <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Bulk upload</button>
-                        <button type="button" className="btn btn-primary" onClick={() => setFormPerson(true)}><Plus /> Add salesperson</button>
-                    </>
-                )}
+                {canBulkUpload(user, 'salespersons') && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Bulk upload</button>}
+                {canCreate(user, 'salespersons') && <button type="button" className="btn btn-primary" onClick={() => setFormPerson(true)}><Plus /> Add salesperson</button>}
             </PageHeader>
 
             <section className="sales-team-roster">
@@ -186,7 +183,7 @@ export default function Salespersons() {
                     <EmptyState
                         icon={Users}
                         title={query ? 'No one matches' : 'No salespersons yet'}
-                        action={!query && canManageSalespersons(user) && <button type="button" className="btn btn-primary" onClick={() => setFormPerson(true)}><Plus /> Add a salesperson</button>}
+                        action={!query && canCreate(user, 'salespersons') && <button type="button" className="btn btn-primary" onClick={() => setFormPerson(true)}><Plus /> Add a salesperson</button>}
                     >
                         {query ? 'Try a different search.' : 'Add your team so parties can be assigned to them.'}
                     </EmptyState>
@@ -212,11 +209,11 @@ export default function Salespersons() {
                                 </div>
                                 <Link to={`/salespersons/${s.id}`} className="btn btn-sm sp-open"><PhoneCall /> Clients, machines &amp; quotations</Link>
                                 <div className="person-foot">
-                                    <Link to={`/parties?salesperson=${s.id}`} className="cell-main">{count} part{count === 1 ? 'y' : 'ies'}</Link>
-                                    {canManageSalespersons(user) && (
+                                    {canView(user, 'parties') && <Link to={`/parties?salesperson=${s.id}`} className="cell-main">{count} part{count === 1 ? 'y' : 'ies'}</Link>}
+                                    {(canEdit(user, 'salespersons', s) || canDelete(user, 'salespersons')) && (
                                         <div className="row-actions">
-                                            {canManageSalespersons(user) && <button type="button" className="icon-btn" onClick={() => setFormPerson(s)} aria-label={`Edit ${s.fullName}`}><Pencil /></button>}
-                                            {canManageSalespersons(user) && <button type="button" className="icon-btn danger" onClick={() => remove(s)} aria-label={`Delete ${s.fullName}`}><Trash2 /></button>}
+                                            {canEdit(user, 'salespersons', s) && <button type="button" className="icon-btn" onClick={() => setFormPerson(s)} aria-label={`Edit ${s.fullName}`}><Pencil /></button>}
+                                            {canDelete(user, 'salespersons') && <button type="button" className="icon-btn danger" onClick={() => remove(s)} aria-label={`Delete ${s.fullName}`}><Trash2 /></button>}
                                         </div>
                                     )}
                                 </div>

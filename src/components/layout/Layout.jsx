@@ -8,6 +8,7 @@ import GlobalSearch from './GlobalSearch';
 import ProfileMenu from './ProfileMenu';
 import ThemeToggle from './ThemeToggle';
 import { useAuth } from '../../context/AuthContext';
+import { canView } from '../../utils/roleCheck';
 
 const COMPANY_INFO = {
     name: 'Mohindra Mechanical Works',
@@ -46,6 +47,7 @@ const COMPANY_INFO = {
     ]
 };
 
+// `section`: shown only to roles that may see it (Settings > Roles).
 const NAV_GROUPS = [
     {
         label: 'Overview',
@@ -58,27 +60,27 @@ const NAV_GROUPS = [
     {
         label: 'Customers',
         items: [
-            { to: '/parties', label: 'Parties', icon: Building2 },
-            { to: '/salespersons', label: 'Salespersons', icon: Users },
-            { to: '/party-visits', label: 'Party Visit Details', icon: MapPin },
-            { to: '/website-enquiries', label: 'Website Enquiry', icon: Globe },
-            { to: '/imported-data', label: 'Previous Data', icon: Upload },
-            { to: '/calling-details', label: 'Calling Data', icon: Phone }
+            { to: '/parties', label: 'Parties', icon: Building2, section: 'parties' },
+            { to: '/salespersons', label: 'Salespersons', icon: Users, section: 'salespersons' },
+            { to: '/party-visits', label: 'Party Visit Details', icon: MapPin, section: 'visits' },
+            { to: '/website-enquiries', label: 'Website Enquiry', icon: Globe, section: 'enquiries' },
+            { to: '/imported-data', label: 'Previous Data', icon: Upload, section: 'importedData' },
+            { to: '/calling-details', label: 'Calling Data', icon: Phone, section: 'calls' }
         ]
     },
     {
         label: 'Sales',
         items: [
-            { to: '/quotations', label: 'Quotations', icon: FileText },
-            { to: '/followups', label: 'Follow-ups', icon: Clock },
-            { to: '/calendar', label: 'Calendar', icon: CalendarDays }
+            { to: '/quotations', label: 'Quotations', icon: FileText, section: 'quotations' },
+            { to: '/followups', label: 'Follow-ups', icon: Clock, section: 'events' },
+            { to: '/calendar', label: 'Calendar', icon: CalendarDays, section: 'events' }
         ]
     },
     {
         label: 'Insights',
         items: [
-            { to: '/reports', label: 'Reports', icon: BarChart3 },
-            { to: '/backup', label: 'Backup & restore', icon: DatabaseBackup },
+            { to: '/reports', label: 'Reports', icon: BarChart3, section: 'reports' },
+            { to: '/backup', label: 'Backup & restore', icon: DatabaseBackup, section: 'backup' },
             { to: '/settings', label: 'Settings', icon: Settings }
         ]
     }
@@ -89,6 +91,9 @@ const isActive = (to, pathname) => (to === '/' ? pathname === '/' : pathname ===
 export default function Layout() {
     const { pathname } = useLocation();
     const { user } = useAuth();
+    const navGroups = NAV_GROUPS
+        .map((group) => ({ ...group, items: group.items.filter((item) => !item.section || canView(user, item.section)) }))
+        .filter((group) => group.items.length > 0);
     const [menuOpen, setMenuOpen] = useState(false);
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [companyExpanded, setCompanyExpanded] = useState(false);
@@ -110,7 +115,7 @@ export default function Layout() {
                 </div>
 
                 <nav className="nav">
-                    {NAV_GROUPS.map((group) => (
+                    {navGroups.map((group) => (
                         <div key={group.label} className="nav-group">
                             {!sidebarCollapsed && <div className="nav-label">{group.label}</div>}
                             {group.items.map(({ to, label, icon: Icon }) => (

@@ -3,7 +3,9 @@ import { verifyPassword, hashPassword } from '../auth/password.js';
 import { clearData, hasData, seedSampleData } from '../db/seed.js';
 import { pool } from '../db/pool.js';
 import { generateId, HttpError, nowSql } from '../lib/mapping.js';
-import { publicUser } from '../auth/users.js';
+import { SECTIONS } from '../auth/permissions.js';
+import { createRole, deleteRole, listRoles, roleExists, updateRole } from '../auth/roles.js';
+import { findUserById, publicUser } from '../auth/users.js';
 
 // Admin-only data tools (mounted behind requireAuth + requireAdmin).
 const router = Router();
@@ -67,9 +69,7 @@ router.post('/users', async (req, res, next) => {
             throw new HttpError(400, 'Name, email, and password are required');
         }
 
-        if (!['admin', 'member'].includes(role)) {
-            throw new HttpError(400, 'Role must be either "admin" or "member"');
-        }
+        if (!(await roleExists(role))) throw new HttpError(400, 'Choose a role from the list');
 
         // Check for duplicate email
         const [existing] = await pool.query('SELECT id FROM users WHERE email = ?', [trimmedEmail]);
@@ -91,8 +91,7 @@ router.post('/users', async (req, res, next) => {
             updated_at: now
         }]);
 
-        const [newUser] = await pool.query('SELECT id, name, email, role FROM users WHERE id = ?', [userId]);
-        res.status(201).json({ user: publicUser(newUser[0]) });
+        res.status(201).json({ user: publicUser(await findUserById(userId)) });
     } catch (error) {
         next(error);
     }
@@ -108,9 +107,7 @@ router.put('/users/:id', async (req, res, next) => {
             throw new HttpError(400, 'You cannot change your own role away from admin');
         }
 
-        if (!['admin', 'member'].includes(role)) {
-            throw new HttpError(400, 'Role must be either "admin" or "member"');
-        }
+        if (!(await roleExists(role))) throw new HttpError(400, 'Choose a role from the list');
 
         const updates = {};
         if (name) updates.name = name;
@@ -119,10 +116,10 @@ router.put('/users/:id', async (req, res, next) => {
 
         await pool.query('UPDATE users SET ? WHERE id = ?', [updates, userId]);
 
-        const [user] = await pool.query('SELECT id, name, email, role FROM users WHERE id = ?', [userId]);
-        if (!user.length) throw new HttpError(404, 'User not found');
+        const user = await findUserById(userId);
+        if (!user) throw new HttpError(404, 'User not found');
 
-        res.json({ user: publicUser(user[0]) });
+        res.json({ user: publicUser(user) });
     } catch (error) {
         next(error);
     }
@@ -170,5 +167,20 @@ router.delete('/users/:id', async (req, res, next) => {
         next(error);
     }
 });
+
+// Roles and what each one may do. Every write answers with the new list.
+const rolesHandler = (action) => async (req, res, next) => {
+    try {
+        const id = await action(req);
+        res.json({ id, roles: await listRoles(), sections: SECTIONS });
+    } catch (error) {
+        next(error);
+    }
+};
+
+router.get('/roles', rolesHandler(() => undefined));
+router.post('/roles', rolesHandler((req) => createRole(req.body || {})));
+router.put('/roles/:id', rolesHandler((req) => updateRole(req.params.id, req.body || {})));
+router.delete('/roles/:id', rolesHandler((req) => deleteRole(req.params.id)));
 
 export default router;
