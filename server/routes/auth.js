@@ -39,15 +39,19 @@ router.post('/login', async (req, res, next) => {
         const key = throttleKey(req, email);
         checkThrottle(key);
 
-        const user = await findUserByEmail(email);
+        let user = await findUserByEmail(email);
         const valid = user && await verifyPassword(String(password), user.password_hash);
         if (!valid) {
             recordFailure(key);
             throw new HttpError(401, 'Incorrect email or password');
         }
         attempts.delete(key);
-        // Move old-format hashes to the PHP-compatible bcrypt format.
-        if (needsRehash(user.password_hash)) await updatePassword(user.id, String(password));
+        // Move old-format hashes to the PHP-compatible bcrypt format. Read the user again afterwards:
+        // the login token is tied to the stored hash, so a token made from the old one would be rejected.
+        if (needsRehash(user.password_hash)) {
+            await updatePassword(user.id, String(password));
+            user = await findUserById(user.id);
+        }
         res.json({ token: signToken(user), user: publicUser(user) });
     } catch (error) {
         next(error);
