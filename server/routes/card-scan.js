@@ -42,16 +42,17 @@ const CARD_SCHEMA = {
     additionalProperties: false
 };
 
-const PROMPT = `These are photos of the front and (if given) back of one visiting card. Cards differ: list everything the card shows.
-Give the main person and company separately, and every other detail (designation, each phone number, emails, website, address, GSTIN, products or services, branches, social handles, taglines worth keeping...) as its own entry.
-Copy phone numbers, emails and websites exactly as printed: they are used to contact the person, so check every digit and letter. Text in Hindi or another language: give it as printed.
-Never guess a detail the card does not show. Leave out logos and decorative text.`;
+const PROMPT = `These are photos (or PDF scans) of the front and (if given) back of one visiting card. Cards differ: show the card exactly as it is printed.
+In details, give every line of text on the card as its own entry, in the order it appears (front first, then back), copied exactly as printed, with label as an empty string. Set kind to phone, email, website or address when the line is one, else text.
+Copy phone numbers, emails and websites exactly: check every digit and letter. Text in Hindi or another language: give it as printed. Leave out logos and decorative marks.
+Also give the main person's name and the company name (empty string if the card shows none).`;
 
-// "data:image/jpeg;base64,...." -> an image content block
+// "data:image/jpeg;base64,...." -> an image block; "data:application/pdf;base64,..." -> a document block
 function imageBlock(dataUrl) {
-    const match = /^data:(image\/(?:jpeg|png|webp|gif));base64,(.+)$/.exec(String(dataUrl || ''));
-    if (!match) throw new HttpError(400, 'The card photo must be a JPEG, PNG or WebP image');
-    return { type: 'image', source: { type: 'base64', media_type: match[1], data: match[2] } };
+    const match = /^data:(image\/(?:jpeg|png|webp|gif)|application\/pdf);base64,(.+)$/.exec(String(dataUrl || ''));
+    if (!match) throw new HttpError(400, 'The card must be a JPEG, PNG or WebP image, or a PDF');
+    const type = match[1] === 'application/pdf' ? 'document' : 'image';
+    return { type, source: { type: 'base64', media_type: match[1], data: match[2] } };
 }
 
 // POST /api/cards/scan  { front, back? } (image data URLs) -> the details read from the card

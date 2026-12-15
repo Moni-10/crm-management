@@ -1,12 +1,13 @@
 import { useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Contact, ExternalLink, ImagePlus, Info, Loader2, Mail, MapPin, MessageCircle, Pencil, Phone, Plus, RotateCw, Search, Trash2, X } from 'lucide-react';
+import { Contact, ExternalLink, FileText, ImagePlus, Info, Loader2, Mail, MapPin, MessageCircle, Pencil, Phone, Plus, RotateCw, Search, Trash2, X } from 'lucide-react';
 import { cardsApi } from '../../api';
 import { EmptyState, ErrorState, Loading, Modal, PageHeader, useConfirm } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
 import { useLoad } from '../../hooks/useLoad';
 import { formatDate, showToast, whatsappUrl } from '../../utils/helpers';
 import { canCreate, canDelete, canEdit } from '../../utils/roleCheck';
+import { readCardFree } from '../../utils/cardReader';
 
 const EMPTY = { name: '', company: '', details: [], notes: '', frontImage: '', backImage: '' };
 const KIND_ICONS = { phone: Phone, email: Mail, website: ExternalLink, address: MapPin, text: Info };
@@ -33,6 +34,41 @@ function shrinkImage(file, maxSide = 1400) {
     });
 }
 
+const MAX_PDF_BYTES = 5 * 1024 * 1024;
+const isPdf = (value) => String(value || '').startsWith('data:application/pdf');
+
+// PDFs are kept as they are (no shrinking), up to 5 MB.
+function readPdf(file) {
+    return new Promise((resolve, reject) => {
+        if (file.size > MAX_PDF_BYTES) { reject(new Error('The PDF is too large: keep it under 5 MB')); return; }
+        const reader = new FileReader();
+        reader.onload = () => {
+            const url = String(reader.result || '').replace(/^data:[^;]*;/, 'data:application/pdf;');
+            resolve(url);
+        };
+        reader.onerror = () => reject(new Error('Could not read this PDF'));
+        reader.readAsDataURL(file);
+    });
+}
+
+// Browsers block opening data: links directly, so open the file through a blob link.
+function openFile(dataUrl) {
+    const [head, body] = dataUrl.split(',');
+    const type = /^data:([^;]+)/.exec(head)?.[1] || 'application/octet-stream';
+    const bytes = Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bytes], { type }));
+    window.open(url, '_blank', 'noopener');
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+function PdfPreview({ value, label }) {
+    return (
+        <button type="button" className="card-pdf-preview" onClick={() => openFile(value)} title="Open PDF">
+            <FileText /><strong>{label ? `${label} (PDF)` : 'PDF'}</strong><small>Click to open</small>
+        </button>
+    );
+}
+
 function PhotoSlot({ label, value, onChange, disabled }) {
     const input = useRef(null);
     const pick = async (event) => {
@@ -40,7 +76,8 @@ function PhotoSlot({ label, value, onChange, disabled }) {
         event.target.value = '';
         if (!file) return;
         try {
-            onChange(await shrinkImage(file));
+            const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+            onChange(pdf ? await readPdf(file) : await shrinkImage(file));
         } catch (err) {
             showToast(err.message, 'error');
         }
@@ -50,16 +87,35 @@ function PhotoSlot({ label, value, onChange, disabled }) {
             <span className="card-photo-label">{label}</span>
             {value ? (
                 <>
-                    <img src={value} alt={`${label} of the card`} />
-                    {!disabled && <button type="button" className="icon-btn card-photo-remove" onClick={() => onChange('')} title="Remove photo" aria-label={`Remove ${label} photo`}><X /></button>}
+                    {isPdf(value) ? <PdfPreview value={value} label={label} /> : <img src={value} alt={`${label} of the card`} />}
+                    {!disabled && <button type="button" className="icon-btn card-photo-remove" onClick={() => onChange('')} title="Remove file" aria-label={`Remove ${label} file`}><X /></button>}
                 </>
             ) : (
                 <button type="button" className="card-photo-empty" onClick={() => input.current?.click()} disabled={disabled}>
-                    <ImagePlus /><strong>Upload {label.toLowerCase()}</strong><small>Photo or scan (JPG, PNG)</small>
+                    <ImagePlus /><strong>Upload {label.toLowerCase()}</strong><small>Photo, scan or PDF (JPG, PNG, PDF)</small>
                 </button>
             )}
-            <input ref={input} type="file" accept="image/*" hidden onChange={pick} />
+            <input ref={input} type="file" accept="image/*,application/pdf,.pdf" hidden onChange={pick} />
         </div>
+    );
+}
+
+// A printed phone line ("Mob: 99920 36325, 99586 12853"): each number gets a call link and a WhatsApp link.
+function PhoneLine({ text }) {
+    const parts = text.split(/(\+?\d[\d\s().-]{7,}\d)/);
+    return (
+        <span>
+            {parts.map((part, i) => {
+                const digits = part.replace(/\D/g, '');
+                if (i % 2 === 0 || digits.length < 8) return part;
+                return (
+                    <span key={i} className="visiting-card-phone">
+                        <a href={`tel:${part.replace(/[^\d+]/g, '')}`}>{part}</a>
+                        <a href={whatsappUrl(part)} target="_blank" rel="noreferrer" className="visiting-card-wa" title="WhatsApp" aria-label={`WhatsApp ${part}`}><MessageCircle /> WhatsApp</a>
+                    </span>
+                );
+            })}
+        </span>
     );
 }
 
@@ -71,14 +127,14 @@ function DetailList({ details }) {
             {details.map((d, i) => {
                 const Icon = KIND_ICONS[d.kind] || Info;
                 let value = <span>{d.value}</span>;
-                if (d.kind === 'phone') value = <><a href={`tel:${d.value.replace(/[^\d+]/g, '')}`}>{d.value}</a><a href={whatsappUrl(d.value)} target="_blank" rel="noreferrer" className="visiting-card-wa" title="WhatsApp" aria-label={`WhatsApp ${d.value}`}><MessageCircle /></a></>;
+                if (d.kind === 'phone') value = <PhoneLine text={d.value} />;
                 if (d.kind === 'email') value = <a href={`mailto:${d.value}`}>{d.value}</a>;
                 if (d.kind === 'website') value = <a href={toLink(d.value)} target="_blank" rel="noreferrer">{d.value}</a>;
                 if (d.kind === 'address') value = <a href={`https://www.google.com/maps/search/${encodeURIComponent(d.value)}`} target="_blank" rel="noreferrer">{d.value}</a>;
                 return (
                     <li key={`${i}-${d.label}`}>
                         <Icon />
-                        <div><small>{d.label}</small><div className="visiting-card-value">{value}</div></div>
+                        <div>{d.label && <small>{d.label}</small>}<div className="visiting-card-value">{value}</div></div>
                     </li>
                 );
             })}
@@ -101,7 +157,14 @@ function CardScanner({ onSaved }) {
         setScanning(true);
         setError('');
         try {
-            const details = await cardsApi.scan({ front, back: back || undefined });
+            // AI reading when the server has a key; otherwise the free reader in the browser.
+            let details;
+            try {
+                details = await cardsApi.scan({ front, back: back || undefined });
+            } catch (err) {
+                if (err.status !== 503) throw err;
+                details = await readCardFree(front, back);
+            }
             if (id === scanId.current) setCard((c) => ({ ...c, ...details }));
         } catch (err) {
             if (id === scanId.current) setError(err.message);
@@ -145,7 +208,7 @@ function CardScanner({ onSaved }) {
                 <PhotoSlot label="Back" value={card.backImage} onChange={setPhoto('backImage')} disabled={scanning || saving} />
             </div>
 
-            {scanning && <p className="card-scan-status"><Loader2 className="spin" /> Reading the card...</p>}
+            {scanning && <p className="card-scan-status"><Loader2 className="spin" /> Reading the card... (the first time can take up to a minute)</p>}
             {error && !scanning && (
                 <p className="card-editor-error" role="alert">
                     {error}{' '}
@@ -155,10 +218,6 @@ function CardScanner({ onSaved }) {
 
             {read && !scanning && (
                 <div className="card-scan-result">
-                    <header>
-                        <h3>{card.name || card.company}</h3>
-                        {card.name && card.company && <p>{card.company}</p>}
-                    </header>
                     <DetailList details={card.details} />
                     <textarea className="textarea" rows={2} placeholder="Your notes (optional): where you met, what they need..." value={card.notes} onChange={(e) => setCard((c) => ({ ...c, notes: e.target.value }))} aria-label="Your notes" />
                     <div className="card-editor-footer">
@@ -219,7 +278,9 @@ function EditCardModal({ card, onClose, onSaved }) {
 function SavedCard({ card, onEdit, onDelete, canEditCard, canDeleteCard }) {
     return (
         <article className="visiting-card">
-            {card.frontImage && <a href={card.frontImage} target="_blank" rel="noreferrer" className="visiting-card-thumb"><img src={card.frontImage} alt={`Card of ${card.name || card.company}`} loading="lazy" /></a>}
+            {card.frontImage && (isPdf(card.frontImage)
+                ? <div className="visiting-card-thumb"><PdfPreview value={card.frontImage} /></div>
+                : <button type="button" className="visiting-card-thumb" onClick={() => openFile(card.frontImage)} title="Open photo"><img src={card.frontImage} alt={`Card of ${card.name || card.company}`} loading="lazy" /></button>)}
             <div className="visiting-card-body">
                 <header>
                     <div>

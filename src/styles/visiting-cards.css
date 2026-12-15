@@ -51,3 +51,16 @@
 .card-edit-row>span+.input{grid-column:2/4}
 .card-edit-rows>.btn{align-self:flex-start}
 @media(max-width:650px){.card-scan-result .visiting-card-lines{grid-template-columns:1fr}.card-edit-row{grid-template-columns:1fr auto}.card-edit-row>span,.card-edit-label{grid-column:1/-1}}
+
+/* PDF uploads */
+.card-pdf-preview{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:0;background:var(--primary-soft);color:var(--primary);cursor:pointer;font:inherit}
+.card-pdf-preview svg{width:34px;height:34px}
+.card-pdf-preview small{color:var(--text-3)}
+button.visiting-card-thumb{width:100%;padding:0;border:0;border-bottom:1px solid var(--border);cursor:zoom-in}
+
+/* Each phone number with a clear WhatsApp chip beside it */
+.visiting-card-value>span{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.visiting-card-phone{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.visiting-card-lines a.visiting-card-wa{margin-left:0;display:inline-flex;align-items:center;gap:3px;padding:1px 7px;border-radius:99px;background:#16a34a14;color:#15803d;font-size:11px;font-weight:700;text-decoration:none}
+.visiting-card-lines a.visiting-card-wa svg{width:12px;margin:0;color:#16a34a}
+.visiting-card-lines a.visiting-card-wa:hover{background:#16a34a26}
