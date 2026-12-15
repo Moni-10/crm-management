@@ -24,6 +24,9 @@ JWT_SECRET=${crypto.randomBytes(48).toString('hex')}
 ADMIN_NAME=Admin
 ADMIN_EMAIL=admin@mmw.local
 ADMIN_PASSWORD=${adminPassword}
+
+# Visiting card reading (Claude AI). Get a key at https://console.anthropic.com -> API Keys
+ANTHROPIC_API_KEY=
 `;
 
 fs.writeFileSync(envFile, content);

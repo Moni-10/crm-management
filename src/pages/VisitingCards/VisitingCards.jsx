@@ -1,0 +1,311 @@
+import { useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Contact, ExternalLink, ImagePlus, Info, Loader2, Mail, MapPin, MessageCircle, Pencil, Phone, Plus, RotateCw, Search, Trash2, X } from 'lucide-react';
+import { cardsApi } from '../../api';
+import { EmptyState, ErrorState, Loading, Modal, PageHeader, useConfirm } from '../../components/ui';
+import { useAuth } from '../../context/AuthContext';
+import { useLoad } from '../../hooks/useLoad';
+import { formatDate, showToast, whatsappUrl } from '../../utils/helpers';
+import { canCreate, canDelete, canEdit } from '../../utils/roleCheck';
+
+const EMPTY = { name: '', company: '', details: [], notes: '', frontImage: '', backImage: '' };
+const KIND_ICONS = { phone: Phone, email: Mail, website: ExternalLink, address: MapPin, text: Info };
+
+const toLink = (url) => (/^https?:\/\//i.test(url) ? url : `https://${url}`);
+const detailsOf = (card) => (Array.isArray(card?.details) ? card.details : []);
+
+// Phone photos are several MB; shrink to a JPEG that is still sharp enough to read (and cheap to send and store).
+function shrinkImage(file, maxSide = 1400) {
+    return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+            const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+            URL.revokeObjectURL(url);
+            resolve(canvas.toDataURL('image/jpeg', 0.85));
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('This file is not an image')); };
+        img.src = url;
+    });
+}
+
+function PhotoSlot({ label, value, onChange, disabled }) {
+    const input = useRef(null);
+    const pick = async (event) => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (!file) return;
+        try {
+            onChange(await shrinkImage(file));
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    };
+    return (
+        <div className={`card-photo${value ? ' has-photo' : ''}`}>
+            <span className="card-photo-label">{label}</span>
+            {value ? (
+                <>
+                    <img src={value} alt={`${label} of the card`} />
+                    {!disabled && <button type="button" className="icon-btn card-photo-remove" onClick={() => onChange('')} title="Remove photo" aria-label={`Remove ${label} photo`}><X /></button>}
+                </>
+            ) : (
+                <button type="button" className="card-photo-empty" onClick={() => input.current?.click()} disabled={disabled}>
+                    <ImagePlus /><strong>Upload {label.toLowerCase()}</strong><small>Photo or scan (JPG, PNG)</small>
+                </button>
+            )}
+            <input ref={input} type="file" accept="image/*" hidden onChange={pick} />
+        </div>
+    );
+}
+
+// Whatever the card shows, as label: value rows. Phones, emails, websites and addresses become links.
+function DetailList({ details }) {
+    if (details.length === 0) return null;
+    return (
+        <ul className="visiting-card-lines">
+            {details.map((d, i) => {
+                const Icon = KIND_ICONS[d.kind] || Info;
+                let value = <span>{d.value}</span>;
+                if (d.kind === 'phone') value = <><a href={`tel:${d.value.replace(/[^\d+]/g, '')}`}>{d.value}</a><a href={whatsappUrl(d.value)} target="_blank" rel="noreferrer" className="visiting-card-wa" title="WhatsApp" aria-label={`WhatsApp ${d.value}`}><MessageCircle /></a></>;
+                if (d.kind === 'email') value = <a href={`mailto:${d.value}`}>{d.value}</a>;
+                if (d.kind === 'website') value = <a href={toLink(d.value)} target="_blank" rel="noreferrer">{d.value}</a>;
+                if (d.kind === 'address') value = <a href={`https://www.google.com/maps/search/${encodeURIComponent(d.value)}`} target="_blank" rel="noreferrer">{d.value}</a>;
+                return (
+                    <li key={`${i}-${d.label}`}>
+                        <Icon />
+                        <div><small>{d.label}</small><div className="visiting-card-value">{value}</div></div>
+                    </li>
+                );
+            })}
+        </ul>
+    );
+}
+
+// Upload panel: as soon as a photo is added the card is read, and its details appear below.
+function CardScanner({ onSaved }) {
+    const [card, setCard] = useState(EMPTY);
+    const [scanning, setScanning] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState('');
+    const scanId = useRef(0);
+    const read = Boolean(card.name || card.company || card.details.length);
+
+    const scan = async (front, back) => {
+        if (!front) return;
+        const id = ++scanId.current; // a newer upload replaces the result of an older one
+        setScanning(true);
+        setError('');
+        try {
+            const details = await cardsApi.scan({ front, back: back || undefined });
+            if (id === scanId.current) setCard((c) => ({ ...c, ...details }));
+        } catch (err) {
+            if (id === scanId.current) setError(err.message);
+        } finally {
+            if (id === scanId.current) setScanning(false);
+        }
+    };
+
+    const setPhoto = (key) => (value) => {
+        const next = { ...card, [key]: value };
+        if (!next.frontImage && !next.backImage) {
+            scanId.current += 1;
+            setScanning(false);
+            setError('');
+            return setCard(EMPTY);
+        }
+        setCard(next);
+        // The back alone is read too; when both are there, both are read together.
+        if (value) scan(next.frontImage || next.backImage, next.frontImage ? next.backImage : '');
+    };
+
+    const save = async () => {
+        setSaving(true);
+        try {
+            await cardsApi.create({ ...card, notes: card.notes.trim() });
+            showToast('Card saved');
+            setCard(EMPTY);
+            onSaved();
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <section className="card card-scan-panel">
+            <h2>Upload a visiting card</h2>
+            <div className="card-photos">
+                <PhotoSlot label="Front" value={card.frontImage} onChange={setPhoto('frontImage')} disabled={scanning || saving} />
+                <PhotoSlot label="Back" value={card.backImage} onChange={setPhoto('backImage')} disabled={scanning || saving} />
+            </div>
+
+            {scanning && <p className="card-scan-status"><Loader2 className="spin" /> Reading the card...</p>}
+            {error && !scanning && (
+                <p className="card-editor-error" role="alert">
+                    {error}{' '}
+                    <button type="button" className="btn btn-sm" onClick={() => scan(card.frontImage || card.backImage, card.frontImage ? card.backImage : '')}><RotateCw /> Try again</button>
+                </p>
+            )}
+
+            {read && !scanning && (
+                <div className="card-scan-result">
+                    <header>
+                        <h3>{card.name || card.company}</h3>
+                        {card.name && card.company && <p>{card.company}</p>}
+                    </header>
+                    <DetailList details={card.details} />
+                    <textarea className="textarea" rows={2} placeholder="Your notes (optional): where you met, what they need..." value={card.notes} onChange={(e) => setCard((c) => ({ ...c, notes: e.target.value }))} aria-label="Your notes" />
+                    <div className="card-editor-footer">
+                        <button type="button" className="btn" onClick={() => setCard(EMPTY)} disabled={saving}>Discard</button>
+                        <button type="button" className="btn btn-primary" onClick={save} disabled={saving}>{saving ? 'Saving...' : 'Save card'}</button>
+                    </div>
+                </div>
+            )}
+        </section>
+    );
+}
+
+// For correcting a saved card: each detail is an editable label/value row.
+function EditCardModal({ card, onClose, onSaved }) {
+    const [form, setForm] = useState(() => ({ ...card, details: detailsOf(card).map((d) => ({ ...d })) }));
+    const [saving, setSaving] = useState(false);
+    const setRow = (i, key) => (e) => setForm((f) => ({ ...f, details: f.details.map((d, j) => (j === i ? { ...d, [key]: e.target.value } : d)) }));
+
+    const save = async (event) => {
+        event.preventDefault();
+        setSaving(true);
+        try {
+            const details = form.details.filter((d) => d.value.trim()).map((d) => ({ ...d, label: d.label.trim() || 'Detail', value: d.value.trim() }));
+            await cardsApi.update({ ...form, name: form.name.trim(), company: form.company.trim(), notes: form.notes.trim(), details });
+            showToast('Card updated');
+            onSaved();
+        } catch (err) {
+            showToast(err.message, 'error');
+            setSaving(false);
+        }
+    };
+
+    return (
+        <Modal
+            as="form"
+            title="Edit visiting card"
+            onClose={onClose}
+            onSubmit={save}
+            footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving...' : 'Save changes'}</button></>}
+        >
+            <div className="card-edit-rows">
+                <div className="card-edit-row"><span>Name</span><input className="input" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} aria-label="Name" /></div>
+                <div className="card-edit-row"><span>Company</span><input className="input" value={form.company} onChange={(e) => setForm((f) => ({ ...f, company: e.target.value }))} aria-label="Company" /></div>
+                {form.details.map((d, i) => (
+                    <div className="card-edit-row" key={i}>
+                        <input className="input card-edit-label" value={d.label} onChange={setRow(i, 'label')} aria-label="Label" />
+                        <input className="input" value={d.value} onChange={setRow(i, 'value')} aria-label={d.label || 'Value'} />
+                        <button type="button" className="icon-btn danger" onClick={() => setForm((f) => ({ ...f, details: f.details.filter((_, j) => j !== i) }))} title="Remove" aria-label={`Remove ${d.label}`}><X /></button>
+                    </div>
+                ))}
+                <button type="button" className="btn btn-sm" onClick={() => setForm((f) => ({ ...f, details: [...f.details, { label: '', value: '', kind: 'text' }] }))}><Plus /> Add detail</button>
+                <textarea className="textarea" rows={2} placeholder="Your notes" value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} aria-label="Your notes" />
+            </div>
+        </Modal>
+    );
+}
+
+function SavedCard({ card, onEdit, onDelete, canEditCard, canDeleteCard }) {
+    return (
+        <article className="visiting-card">
+            {card.frontImage && <a href={card.frontImage} target="_blank" rel="noreferrer" className="visiting-card-thumb"><img src={card.frontImage} alt={`Card of ${card.name || card.company}`} loading="lazy" /></a>}
+            <div className="visiting-card-body">
+                <header>
+                    <div>
+                        <h3>{card.name || card.company || 'Visiting card'}</h3>
+                        {card.name && card.company && <p>{card.company}</p>}
+                    </div>
+                    <div className="row-actions">
+                        {canEditCard && <button type="button" className="icon-btn" onClick={onEdit} title="Edit" aria-label="Edit card"><Pencil /></button>}
+                        {canDeleteCard && <button type="button" className="icon-btn danger" onClick={onDelete} title="Delete" aria-label="Delete card"><Trash2 /></button>}
+                    </div>
+                </header>
+                <DetailList details={detailsOf(card)} />
+                {card.notes && <p className="visiting-card-notes">{card.notes}</p>}
+                <small className="muted">Added {formatDate(card.createdAt)}</small>
+            </div>
+        </article>
+    );
+}
+
+export default function VisitingCards() {
+    const confirm = useConfirm();
+    const { user } = useAuth();
+    const [searchParams] = useSearchParams();
+    const { data: cards, loading, error, reload } = useLoad(() => cardsApi.list());
+    const [query, setQuery] = useState(() => searchParams.get('q') || '');
+    const [editing, setEditing] = useState(null);
+
+    const visible = useMemo(() => {
+        const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+        return (cards || []).filter((c) => {
+            const haystack = [c.name, c.company, c.notes, ...detailsOf(c).map((d) => d.value)].join(' ').toLowerCase();
+            return words.every((word) => haystack.includes(word));
+        });
+    }, [cards, query]);
+
+    const remove = async (card) => {
+        if (!(await confirm({ title: `Delete ${card.name || card.company || 'this card'}?`, message: 'The card and its photos are removed.', confirmLabel: 'Delete', danger: true }))) return;
+        try {
+            await cardsApi.remove(card.id);
+            showToast('Card deleted');
+            reload({ silent: true });
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    };
+
+    if (error) return <ErrorState message={error} onRetry={reload} />;
+    if (loading && !cards) return <Loading label="Loading visiting cards..." />;
+
+    return (
+        <div>
+            <PageHeader title="Visiting Cards" subtitle={`${cards.length} saved card${cards.length === 1 ? '' : 's'}`} />
+
+            {canCreate(user, 'cards') && <CardScanner onSaved={() => reload({ silent: true })} />}
+
+            {cards.length > 0 && (
+                <div className="toolbar">
+                    <div className="search-field grow">
+                        <Search aria-hidden="true" />
+                        <input className="input" placeholder="Search by name, company, phone, email or city" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search visiting cards" />
+                    </div>
+                </div>
+            )}
+
+            {visible.length === 0 ? (
+                <div className="card">
+                    <EmptyState icon={Contact} title={cards.length ? 'No cards match' : 'No visiting cards yet'}>
+                        {cards.length ? 'Try a different search.' : 'Upload a card above and its details appear by themselves.'}
+                    </EmptyState>
+                </div>
+            ) : (
+                <div className="visiting-card-grid">
+                    {visible.map((card) => (
+                        <SavedCard
+                            key={card.id}
+                            card={card}
+                            canEditCard={canEdit(user, 'cards', card)}
+                            canDeleteCard={canDelete(user, 'cards')}
+                            onEdit={() => setEditing(card)}
+                            onDelete={() => remove(card)}
+                        />
+                    ))}
+                </div>
+            )}
+
+            {editing && <EditCardModal card={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload({ silent: true }); }} />}
+        </div>
+    );
+}

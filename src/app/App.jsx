@@ -13,6 +13,7 @@ import CallingDetails from '../pages/CallingDetails/CallingDetails';
 import ImportedData from '../pages/ImportedData/ImportedData';
 import CompanyTeam from '../pages/Company/CompanyTeam';
 import CompanyProfile from '../pages/Company/CompanyProfile';
+import OurWebsites from '../pages/Company/OurWebsites';
 import Dashboard from '../pages/Dashboard/Dashboard';
 import FollowUps from '../pages/FollowUps/FollowUps';
 import Login from '../pages/Login/Login';
@@ -28,6 +29,7 @@ import Search from '../pages/Search/Search';
 import Settings from '../pages/Settings/Settings';
 import WebsiteEnquiries from '../pages/WebsiteEnquiries/WebsiteEnquiries';
 import Websites from '../pages/Websites/Websites';
+import VisitingCards from '../pages/VisitingCards/VisitingCards';
 import { canView } from '../utils/roleCheck';
 
 const centered = {
@@ -77,6 +79,7 @@ function AppRoutes() {
                         <Route path="dashboard" element={<Navigate to="/" replace />} />
                         <Route path="company" element={<CompanyTeam />} />
                         <Route path="company-profile" element={<CompanyProfile />} />
+                        <Route path="our-websites" element={<OurWebsites />} />
                         <Route path="search" element={<Search />} />
                         <Route path="salespersons" element={<Section name="salespersons"><Salespersons /></Section>} />
                         <Route path="salespersons/:id" element={<Section name="salespersons"><SalespersonDetail /></Section>} />
@@ -88,6 +91,7 @@ function AppRoutes() {
                         <Route path="calling-details" element={<Section name="calls"><CallingDetails /></Section>} />
                         <Route path="website-enquiries" element={<Section name="enquiries"><WebsiteEnquiries /></Section>} />
                         <Route path="websites" element={<Section name="websites"><Websites /></Section>} />
+                        <Route path="visiting-cards" element={<Section name="cards"><VisitingCards /></Section>} />
                         <Route path="imported-data" element={<Section name="importedData"><ImportedData /></Section>} />
                         <Route path="calendar" element={<Section name="events"><Calendar /></Section>} />
                         <Route path="followups" element={<Section name="events"><FollowUps /></Section>} />

@@ -16,7 +16,9 @@ import authRoutes from './routes/auth.js';
 import callsRoutes from './routes/calls.js';
 import backupRoutes from './routes/backup.js';
 import { ensureCompanyRow, readCompany, updateCompany } from './routes/company.js';
+import cardScanRoutes from './routes/card-scan.js';
 import crudRoutes from './routes/crud.js';
+import ourWebsitesRoutes, { ensureOurWebsites } from './routes/our-websites.js';
 import searchRoutes from './routes/search.js';
 import importDataRoutes from './routes/import-data.js';
 
@@ -49,6 +51,8 @@ app.use('/api/activity', activityRoutes);
 app.use('/api/admin', requireAdmin, adminRoutes);
 app.use('/api/calls', callsRoutes); // paged search + fast Excel import; must come before the generic /calls/:id routes
 app.use('/api/import-data', requirePermission('importedData', 'view'), importDataRoutes);
+app.use('/api/our-websites', ourWebsitesRoutes);
+app.use('/api/cards', cardScanRoutes); // POST /cards/scan; the other /cards routes are in crud
 app.use('/api', crudRoutes);
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
@@ -76,6 +80,7 @@ try {
     await ensureMemberRole();
     await ensureAdminUser();
     await ensureCompanyRow();
+    await ensureOurWebsites();
     app.listen(config.port, () => {
         console.log(`API ready on http://localhost:${config.port} (database: ${config.db.database})`);
         warmImportedData();

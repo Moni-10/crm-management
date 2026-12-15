@@ -19,6 +19,9 @@ export const eventsApi = createResourceApi('events');
 export const enquiriesApi = createResourceApi('enquiries');
 export const visitsApi = createResourceApi('visits');
 export const websitesApi = createResourceApi('websites');
+// Visiting cards; scan() reads the details from the card photos (data URLs) -> { name, company, phones, ... }
+export const ourWebsitesApi = createResourceApi('our-websites');
+export const cardsApi = { ...createResourceApi('cards'), scan: (images) => http.post('/cards/scan', images) };
 // Calling Data can hold very large sheets: search/filter/paging run on the server.
 export const callsApi = {
     ...createResourceApi('calls'),

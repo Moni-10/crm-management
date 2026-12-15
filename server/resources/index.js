@@ -1,4 +1,5 @@
 import { calls } from './calls.js';
+import { cards } from './cards.js';
 import { enquiries } from './enquiries.js';
 import { events } from './events.js';
 import { machines } from './machines.js';
@@ -9,4 +10,4 @@ import { visits } from './visits.js';
 import { websites } from './websites.js';
 
 // URL segment -> resource. Order matters for backups: parents before children.
-export const resources = { salespersons, parties, machines, quotations, events, calls, enquiries, visits, websites };
+export const resources = { salespersons, parties, machines, quotations, events, calls, enquiries, visits, websites, cards };

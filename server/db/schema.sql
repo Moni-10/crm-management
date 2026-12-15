@@ -242,3 +242,25 @@ CREATE TABLE IF NOT EXISTS party_visits (
     updated_at DATETIME NOT NULL,
     INDEX idx_visit_date (visit_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS visiting_cards (
+    id VARCHAR(40) PRIMARY KEY,
+    name VARCHAR(150) NULL,
+    company VARCHAR(200) NULL,
+    details TEXT NULL,
+    notes TEXT NULL,
+    front_image MEDIUMTEXT NULL,
+    back_image MEDIUMTEXT NULL,
+    created_by VARCHAR(40) NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- The company's own websites (Our Websites page). Filled with the defaults on first start; admins change it.
+CREATE TABLE IF NOT EXISTS our_websites (
+    id VARCHAR(40) PRIMARY KEY,
+    name VARCHAR(200) NOT NULL,
+    url VARCHAR(500) NOT NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -1,4 +1,5 @@
 import { pool } from './server/db/pool.js';
+import { hashPassword } from './server/auth/password.js';
 import crypto from 'crypto';
 import 'dotenv/config';
 
@@ -24,7 +25,7 @@ async function addMoreAdmins() {
             } else {
                 // Create new admin user
                 const userId = `user_${crypto.randomBytes(8).toString('hex')}`;
-                const passwordHash = crypto.createHash('sha256').update(admin.password).digest('hex');
+                const passwordHash = await hashPassword(admin.password);
 
                 await pool.query(
                     'INSERT INTO users (id, name, email, password_hash, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, NOW(), NOW())',

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { requireAdmin, requireAuth } from '../auth/middleware.js';
-import { verifyPassword } from '../auth/password.js';
+import { needsRehash, verifyPassword } from '../auth/password.js';
 import { signToken } from '../auth/token.js';
 import { findUserByEmail, findUserById, publicUser, updatePassword } from '../auth/users.js';
 import { pool } from '../db/pool.js';
@@ -46,6 +46,8 @@ router.post('/login', async (req, res, next) => {
             throw new HttpError(401, 'Incorrect email or password');
         }
         attempts.delete(key);
+        // Move old-format hashes to the PHP-compatible bcrypt format.
+        if (needsRehash(user.password_hash)) await updatePassword(user.id, String(password));
         res.json({ token: signToken(user), user: publicUser(user) });
     } catch (error) {
         next(error);

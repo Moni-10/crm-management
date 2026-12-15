@@ -1,4 +1,4 @@
-import { AppWindow, Building2, CalendarDays, Cog, FileText, Globe, MapPin, Phone, Users } from 'lucide-react';
+import { AppWindow, Building2, CalendarDays, Cog, Contact, FileText, Globe, MapPin, Phone, Users } from 'lucide-react';
 
 // How each kind of search result is labelled, summarised and linked.
 // Shared by the header search dropdown and the full results page.
@@ -51,6 +51,14 @@ export const SEARCH_GROUPS = [
         title: (e) => e.name || e.contactNo || e.machine,
         subtitle: (e) => [e.contactNo, e.machine, e.location].filter(Boolean).join(' · '),
         link: (e) => `/website-enquiries?q=${encodeURIComponent(e.contactNo || e.machine)}`
+    },
+    {
+        key: 'cards',
+        label: 'Visiting Cards',
+        icon: Contact,
+        title: (c) => c.name || c.company,
+        subtitle: (c) => [c.name ? c.company : '', ...(Array.isArray(c.details) ? c.details.filter((d) => d.kind === 'phone').map((d) => d.value) : [])].filter(Boolean).join(' · '),
+        link: (c) => `/visiting-cards?q=${encodeURIComponent(c.name || c.company)}`
     },
     {
         key: 'websites',

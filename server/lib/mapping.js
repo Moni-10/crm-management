@@ -1,4 +1,4 @@
-// Field definition: { key: 'camelCaseName', col: 'snake_column', type?: 'str'|'num'|'int'|'date', required?: true }
+// Field definition: { key: 'camelCaseName', col: 'snake_column', type?: 'str'|'num'|'int'|'date'|'json', required?: true }
 
 export class HttpError extends Error {
     constructor(status, message) {
@@ -34,6 +34,8 @@ const toSqlValue = (field, value) => {
         }
         case 'date':
             return String(value).slice(0, 10);
+        case 'json':
+            return typeof value === 'string' ? value : JSON.stringify(value);
         default:
             return String(value);
     }
@@ -61,6 +63,8 @@ export function fromRow(fields, row, alias = '') {
         const value = row[alias + field.col];
         if (value === null || value === undefined) {
             out[field.key] = '';
+        } else if (field.type === 'json') {
+            try { out[field.key] = JSON.parse(value); } catch { out[field.key] = null; }
         } else if (field.type === 'num' || field.type === 'int') {
             out[field.key] = Number(value);
         } else {

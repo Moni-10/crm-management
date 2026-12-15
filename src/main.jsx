@@ -9,6 +9,7 @@ import './styles/company.css'
 import './styles/company-footer.css'
 import './styles/company-profile.css'
 import './styles/company-team-overrides.css'
+import './styles/visiting-cards.css'
 import App from './app/App.jsx'
 
 createRoot(document.getElementById('root')).render(

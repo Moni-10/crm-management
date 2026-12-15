@@ -26,6 +26,7 @@ const COLUMN_UPGRADES = [
     ['calls', 'address', 'TEXT NULL'],
     ['calls', 'requirement', 'TEXT NULL'],
     ['party_visits', 'sno', 'INT NULL'],
+    ['visiting_cards', 'details', 'TEXT NULL'],
     // The user who added the record: a role can be limited to editing only its own. NULL = added before this existed.
     ['parties', 'created_by', 'VARCHAR(40) NULL'],
     ['machines', 'created_by', 'VARCHAR(40) NULL'],
