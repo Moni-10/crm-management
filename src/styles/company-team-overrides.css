@@ -49,3 +49,6 @@
 .team-highlights h3 svg,.team-highlights p svg { color: #bd1622; }
 .app-contact-footer::after { background: #bd1622; }
 .profile-cover-copy > span { color: #bd1622; }
+
+/* The banner is always a light picture, so its heading keeps dark ink in dark mode too. */
+.team-banner h1 { color: #082b5a; }

@@ -64,3 +64,21 @@ button.visiting-card-thumb{width:100%;padding:0;border:0;border-bottom:1px solid
 .visiting-card-lines a.visiting-card-wa{margin-left:0;display:inline-flex;align-items:center;gap:3px;padding:1px 7px;border-radius:99px;background:#16a34a14;color:#15803d;font-size:11px;font-weight:700;text-decoration:none}
 .visiting-card-lines a.visiting-card-wa svg{width:12px;margin:0;color:#16a34a}
 .visiting-card-lines a.visiting-card-wa:hover{background:#16a34a26}
+
+/* Dark mode: the primary blue is light, so the Front/Back labels use dark ink. */
+:root[data-theme='dark'] .card-photo-label { color: #0a0f1c; }
+.card-scan-tip{margin:12px 0 0;color:var(--text-3);font-size:12px}
+
+/* The card's lines, one under another, as printed: one column, no icons. */
+.card-scan-result .visiting-card-lines{display:flex;flex-direction:column;gap:6px}
+.visiting-card-lines li{gap:0}
+
+/* Each side: its photo, then the details read from it, right below. */
+.card-photos{align-items:start}
+.card-side{display:flex;flex-direction:column;gap:10px;min-width:0}
+.card-side .card-scan-status,.card-side .card-editor-error,.card-side .card-scan-tip{margin:0}
+.card-side-details{padding:14px 16px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.card-side-details .visiting-card-lines{display:flex;flex-direction:column;gap:6px}
+.visiting-card-lines li{gap:8px}
+.visiting-card-noicon{flex:none;width:15px}
+.visiting-card-lines svg.visiting-card-icon-text{color:var(--text-3)}

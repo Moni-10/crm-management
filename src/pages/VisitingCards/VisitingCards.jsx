@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Contact, ExternalLink, FileText, ImagePlus, Info, Loader2, Mail, MapPin, MessageCircle, Pencil, Phone, Plus, RotateCw, Search, Trash2, X } from 'lucide-react';
+import { User, Briefcase, Building2, ChevronRight, Contact, Globe, FileText, Mail, MapPin, Phone, ImagePlus, Loader2, MessageCircle, Pencil, Plus, RotateCw, Search, Trash2, X } from 'lucide-react';
 import { cardsApi } from '../../api';
 import { EmptyState, ErrorState, Loading, Modal, PageHeader, useConfirm } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
@@ -9,14 +9,14 @@ import { formatDate, showToast, whatsappUrl } from '../../utils/helpers';
 import { canCreate, canDelete, canEdit } from '../../utils/roleCheck';
 import { readCardFree } from '../../utils/cardReader';
 
-const EMPTY = { name: '', company: '', details: [], notes: '', frontImage: '', backImage: '' };
-const KIND_ICONS = { phone: Phone, email: Mail, website: ExternalLink, address: MapPin, text: Info };
+
+const KIND_ICONS = { phone: Phone, email: Mail, website: Globe, address: MapPin, name: User, company: Building2, designation: Briefcase, text: ChevronRight };
 
 const toLink = (url) => (/^https?:\/\//i.test(url) ? url : `https://${url}`);
 const detailsOf = (card) => (Array.isArray(card?.details) ? card.details : []);
 
 // Phone photos are several MB; shrink to a JPEG that is still sharp enough to read (and cheap to send and store).
-function shrinkImage(file, maxSide = 1400) {
+function shrinkImage(file, maxSide = 1400, quality = 0.85) {
     return new Promise((resolve, reject) => {
         const url = URL.createObjectURL(file);
         const img = new Image();
@@ -27,7 +27,7 @@ function shrinkImage(file, maxSide = 1400) {
             canvas.height = Math.round(img.height * scale);
             canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
             URL.revokeObjectURL(url);
-            resolve(canvas.toDataURL('image/jpeg', 0.85));
+            resolve(canvas.toDataURL('image/jpeg', quality));
         };
         img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('This file is not an image')); };
         img.src = url;
@@ -77,7 +77,10 @@ function PhotoSlot({ label, value, onChange, disabled }) {
         if (!file) return;
         try {
             const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
-            onChange(pdf ? await readPdf(file) : await shrinkImage(file));
+            if (pdf) { const doc = await readPdf(file); onChange(doc, doc); return; }
+            // A small copy is saved; a large one is read, since small print needs every pixel.
+            const [stored, sharp] = await Promise.all([shrinkImage(file), shrinkImage(file, 3000, 0.92)]);
+            onChange(stored, sharp);
         } catch (err) {
             showToast(err.message, 'error');
         }
@@ -125,7 +128,7 @@ function DetailList({ details }) {
     return (
         <ul className="visiting-card-lines">
             {details.map((d, i) => {
-                const Icon = KIND_ICONS[d.kind] || Info;
+                const Icon = KIND_ICONS[d.kind];
                 let value = <span>{d.value}</span>;
                 if (d.kind === 'phone') value = <PhoneLine text={d.value} />;
                 if (d.kind === 'email') value = <a href={`mailto:${d.value}`}>{d.value}</a>;
@@ -133,7 +136,7 @@ function DetailList({ details }) {
                 if (d.kind === 'address') value = <a href={`https://www.google.com/maps/search/${encodeURIComponent(d.value)}`} target="_blank" rel="noreferrer">{d.value}</a>;
                 return (
                     <li key={`${i}-${d.label}`}>
-                        <Icon />
+                        {Icon ? <Icon className={`visiting-card-icon-${d.kind}`} /> : <ChevronRight />}
                         <div>{d.label && <small>{d.label}</small>}<div className="visiting-card-value">{value}</div></div>
                     </li>
                 );
@@ -142,56 +145,82 @@ function DetailList({ details }) {
     );
 }
 
-// Upload panel: as soon as a photo is added the card is read, and its details appear below.
-function CardScanner({ onSaved }) {
-    const [card, setCard] = useState(EMPTY);
-    const [scanning, setScanning] = useState(false);
-    const [saving, setSaving] = useState(false);
-    const [error, setError] = useState('');
-    const scanId = useRef(0);
-    const read = Boolean(card.name || card.company || card.details.length);
+// Upload panel: each side is read as soon as its photo is added, and its details appear under that photo.
+const SIDES = [{ key: 'front', image: 'frontImage', label: 'Front' }, { key: 'back', image: 'backImage', label: 'Back' }];
+const EMPTY_SIDE = { scanning: false, error: '', name: '', company: '', details: [] };
 
-    const scan = async (front, back) => {
-        if (!front) return;
-        const id = ++scanId.current; // a newer upload replaces the result of an older one
-        setScanning(true);
-        setError('');
+function SideResult({ side, label, hasPhoto, onRetry }) {
+    if (!hasPhoto) return null;
+    if (side.scanning) return <p className="card-scan-status"><Loader2 className="spin" /> Reading the {label.toLowerCase()}... (the first time can take up to a minute)</p>;
+    if (side.error) {
+        return (
+            <p className="card-editor-error" role="alert">
+                {side.error}{' '}
+                <button type="button" className="btn btn-sm" onClick={onRetry}><RotateCw /> Try again</button>
+            </p>
+        );
+    }
+    if (side.details.length === 0) return <p className="card-scan-tip">No text was found on the {label.toLowerCase()}.</p>;
+    return <div className="card-side-details"><DetailList details={side.details} /></div>;
+}
+
+function CardScanner({ onSaved }) {
+    const [images, setImages] = useState({ frontImage: '', backImage: '' });
+    const [sides, setSides] = useState({ front: EMPTY_SIDE, back: EMPTY_SIDE });
+    const [notes, setNotes] = useState('');
+    const [saving, setSaving] = useState(false);
+    const scanIds = useRef({ front: 0, back: 0 }); // a newer upload replaces the result of an older one
+    const sharp = useRef({}); // large copies of the photos, for the free reader only
+    const scanning = sides.front.scanning || sides.back.scanning;
+    const read = SIDES.some(({ key }) => sides[key].details.length);
+
+    const setSide = (key, patch) => setSides((all) => ({ ...all, [key]: { ...all[key], ...patch } }));
+
+    const scan = async (key, image) => {
+        const id = ++scanIds.current[key];
+        if (!image) return setSide(key, EMPTY_SIDE);
+        setSide(key, { ...EMPTY_SIDE, scanning: true });
         try {
             // AI reading when the server has a key; otherwise the free reader in the browser.
-            let details;
+            let result;
             try {
-                details = await cardsApi.scan({ front, back: back || undefined });
+                result = await cardsApi.scan({ front: image });
             } catch (err) {
                 if (err.status !== 503) throw err;
-                details = await readCardFree(front, back);
+                result = await readCardFree(sharp.current[image] || image);
             }
-            if (id === scanId.current) setCard((c) => ({ ...c, ...details }));
+            if (id === scanIds.current[key]) setSide(key, { scanning: false, error: '', name: result.name || '', company: result.company || '', details: result.details || [] });
         } catch (err) {
-            if (id === scanId.current) setError(err.message);
-        } finally {
-            if (id === scanId.current) setScanning(false);
+            if (id === scanIds.current[key]) setSide(key, { ...EMPTY_SIDE, error: err.message });
         }
     };
 
-    const setPhoto = (key) => (value) => {
-        const next = { ...card, [key]: value };
-        if (!next.frontImage && !next.backImage) {
-            scanId.current += 1;
-            setScanning(false);
-            setError('');
-            return setCard(EMPTY);
-        }
-        setCard(next);
-        // The back alone is read too; when both are there, both are read together.
-        if (value) scan(next.frontImage || next.backImage, next.frontImage ? next.backImage : '');
+    const setPhoto = ({ key, image }) => (value, large) => {
+        if (value && large) sharp.current = { ...sharp.current, [value]: large };
+        setImages((all) => ({ ...all, [image]: value }));
+        scan(key, value);
+    };
+
+    const reset = () => {
+        scanIds.current = { front: scanIds.current.front + 1, back: scanIds.current.back + 1 };
+        setImages({ frontImage: '', backImage: '' });
+        setSides({ front: EMPTY_SIDE, back: EMPTY_SIDE });
+        setNotes('');
     };
 
     const save = async () => {
         setSaving(true);
         try {
-            await cardsApi.create({ ...card, notes: card.notes.trim() });
+            const { front, back } = sides;
+            await cardsApi.create({
+                ...images,
+                name: front.name || back.name,
+                company: front.company || back.company,
+                details: [...front.details.map((d) => ({ ...d, side: 'front' })), ...back.details.map((d) => ({ ...d, side: 'back' }))],
+                notes: notes.trim(),
+            });
             showToast('Card saved');
-            setCard(EMPTY);
+            reset();
             onSaved();
         } catch (err) {
             showToast(err.message, 'error');
@@ -204,24 +233,21 @@ function CardScanner({ onSaved }) {
         <section className="card card-scan-panel">
             <h2>Upload a visiting card</h2>
             <div className="card-photos">
-                <PhotoSlot label="Front" value={card.frontImage} onChange={setPhoto('frontImage')} disabled={scanning || saving} />
-                <PhotoSlot label="Back" value={card.backImage} onChange={setPhoto('backImage')} disabled={scanning || saving} />
+                {SIDES.map((side) => (
+                    <div className="card-side" key={side.key}>
+                        <PhotoSlot label={side.label} value={images[side.image]} onChange={setPhoto(side)} disabled={sides[side.key].scanning || saving} />
+                        <SideResult side={sides[side.key]} label={side.label} hasPhoto={Boolean(images[side.image])} onRetry={() => scan(side.key, images[side.image])} />
+                    </div>
+                ))}
             </div>
 
-            {scanning && <p className="card-scan-status"><Loader2 className="spin" /> Reading the card... (the first time can take up to a minute)</p>}
-            {error && !scanning && (
-                <p className="card-editor-error" role="alert">
-                    {error}{' '}
-                    <button type="button" className="btn btn-sm" onClick={() => scan(card.frontImage || card.backImage, card.frontImage ? card.backImage : '')}><RotateCw /> Try again</button>
-                </p>
-            )}
+            {!images.frontImage && !images.backImage && <p className="card-scan-tip">Tip: take the photo straight from above and close up, so the card fills the photo. Tilted or far-away cards are read with mistakes.</p>}
 
             {read && !scanning && (
                 <div className="card-scan-result">
-                    <DetailList details={card.details} />
-                    <textarea className="textarea" rows={2} placeholder="Your notes (optional): where you met, what they need..." value={card.notes} onChange={(e) => setCard((c) => ({ ...c, notes: e.target.value }))} aria-label="Your notes" />
+                    <textarea className="textarea" rows={2} placeholder="Your notes (optional): where you met, what they need..." value={notes} onChange={(e) => setNotes(e.target.value)} aria-label="Your notes" />
                     <div className="card-editor-footer">
-                        <button type="button" className="btn" onClick={() => setCard(EMPTY)} disabled={saving}>Discard</button>
+                        <button type="button" className="btn" onClick={reset} disabled={saving}>Discard</button>
                         <button type="button" className="btn btn-primary" onClick={save} disabled={saving}>{saving ? 'Saving...' : 'Save card'}</button>
                     </div>
                 </div>
