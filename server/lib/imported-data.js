@@ -192,5 +192,99 @@ export async function distinctValues({ q, sheetName, filters, column, search, li
     return { values: sorted.slice(0, limit).map((k) => counts.get(k)), truncated: sorted.length > limit };
 }
 
+// Bulk edit, like Excel's Find & Replace or typing into selected cells.
+//   cells   - [{ id, column }]: exactly these cells (selected in the table); otherwise
+//   ids     - these rows (the ticked ones); otherwise every row matching q/sheetName/filters
+//   column  - the column to change, or '*' for every column (not used with cells)
+//   mode    - 'set': the cell becomes `value`
+//             'replace': `find` inside the cell becomes `value`; matchCase and wholeCell work as in Excel
+//   dryRun  - only count what would change
+// -> { changed: cells changed, rows: rows changed }
+const UPDATE_BATCH = 500;
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function cellChanger({ mode, find, value, matchCase, wholeCell }) {
+    const newValue = String(value ?? '');
+    if (mode !== 'replace') return () => newValue;
+    const text = String(find);
+    if (wholeCell) {
+        const wanted = matchCase ? text : text.toLowerCase();
+        return (old) => ((matchCase ? old.trim() : old.trim().toLowerCase()) === wanted ? newValue : old);
+    }
+    const pattern = new RegExp(escapeRegExp(text), matchCase ? 'g' : 'gi');
+    return (old) => old.replace(pattern, () => newValue);
+}
+
+export async function bulkUpdateImportedData({ q, sheetName, filters, ids, cells, column, mode, find, value, matchCase, wholeCell, dryRun }) {
+    const words = wordsOf(q);
+    const tests = buildTests(filters || {});
+    const change = cellChanger({ mode, find, value, matchCase, wholeCell });
+
+    // row id -> columns to change in it (only when cells are given)
+    const cellColumns = new Map();
+    for (const cell of Array.isArray(cells) ? cells : []) {
+        if (!cell?.id || !cell.column) continue;
+        if (!cellColumns.has(cell.id)) cellColumns.set(cell.id, new Set());
+        cellColumns.get(cell.id).add(cell.column);
+    }
+    const onlyRows = cellColumns.size > 0 ? cellColumns : Array.isArray(ids) && ids.length > 0 ? new Set(ids) : null;
+
+    const changes = [];
+    const touched = new Set();
+    let changedCells = 0;
+    for (const sheet of await loadSheets()) {
+        if (sheetName && !onlyRows && sheet.name !== sheetName) continue;
+        const keyOf = (c) => sheet.keys.get(c) ?? c;
+        const rows = onlyRows ? sheet.rows.filter((r) => onlyRows.has(r.id)) : matchingRows(sheet, words, tests);
+        for (const row of rows) {
+            const keys = cellColumns.size > 0
+                ? [...cellColumns.get(row.id)].map(keyOf)
+                : column === '*' ? Object.keys(row.data) : [keyOf(column)];
+            const data = { ...row.data };
+            let rowChanged = false;
+            for (const key of keys) {
+                const old = data[key] == null ? '' : String(data[key]);
+                const next = change(old);
+                if (next === old) continue;
+                data[key] = next;
+                rowChanged = true;
+                changedCells += 1;
+            }
+            if (!rowChanged) continue;
+            changes.push({ id: row.id, data });
+            touched.add(sheet.name);
+        }
+    }
+    if (dryRun || changes.length === 0) return { changed: changedCells, rows: changes.length };
+
+    const conn = await pool.getConnection();
+    try {
+        await conn.beginTransaction();
+        const now = new Date();
+        for (let i = 0; i < changes.length; i += UPDATE_BATCH) {
+            const batch = changes.slice(i, i + UPDATE_BATCH);
+            const dataCase = batch.map(() => 'WHEN ? THEN ?').join(' ');
+            const params = [
+                ...batch.flatMap((c) => [c.id, JSON.stringify(c.data)]),
+                ...batch.flatMap((c) => [c.id, Object.values(c.data).filter((v) => v).join(' ')]),
+                now,
+                batch.map((c) => c.id)
+            ];
+            await conn.query(
+                `UPDATE imported_data SET data = CASE id ${dataCase} END, search_text = CASE id ${dataCase} END, updated_at = ? WHERE id IN (?)`,
+                params
+            );
+        }
+        await conn.commit();
+    } catch (error) {
+        await conn.rollback().catch(() => {});
+        throw error;
+    } finally {
+        conn.release();
+        touched.forEach(forgetSheet);
+    }
+    return { changed: changedCells, rows: changes.length };
+}
+
 // Read everything once at startup so the first search is quick too.
 export const warmImportedData = () => loadSheets().catch((error) => console.error('Could not preload the imported data:', error.message));

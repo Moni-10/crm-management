@@ -8,7 +8,8 @@ import { Avatar, Badge, EmptyState, ErrorState, Loading, Modal, useConfirm } fro
 import { optional } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useLoad } from '../../hooks/useLoad';
-import { formatCurrency, formatDate, showToast, whatsappUrl } from '../../utils/helpers';
+import { formatCurrency, formatDate, showToast, splitList, whatsappUrl } from '../../utils/helpers';
+import { ContactLinks } from '../../components/contact/ContactInputs';
 import { directionsLink, mapsLink } from '../../utils/maps';
 import { buildPartyReportHtml } from '../../utils/partyReport';
 import { buildShareMessage, SHARE_FIELDS, SHARE_TYPES } from '../../utils/partyShare';
@@ -101,7 +102,7 @@ export default function PartyDetail() {
     const { party, quotations, salespersons } = data;
     const maps = mapsLink(party);
     const directions = directionsLink(party);
-    const whatsappNumber = party.whatsappNumber || party.primaryMobile;
+    const whatsappNumber = splitList(party.whatsappNumber)[0] || party.primaryMobile;
 
     const copyLocation = async () => {
         try {
@@ -155,9 +156,9 @@ export default function PartyDetail() {
                         <div className="card-head"><h3>Contact and address</h3></div>
                         <dl className="card-body info-grid" style={{ margin: 0 }}>
                             <Info label="Primary mobile">{party.primaryMobile}</Info>
-                            <Info label="Alternative mobile">{party.alternativeMobile}</Info>
-                            <Info label="WhatsApp">{party.whatsappNumber}</Info>
-                            <Info label="Email">{party.email && <a href={`mailto:${party.email}`}>{party.email}</a>}</Info>
+                            <Info label="Alternative mobiles">{party.alternativeMobile && <ContactLinks value={party.alternativeMobile} />}</Info>
+                            <Info label="WhatsApp">{party.whatsappNumber && <ContactLinks value={party.whatsappNumber} kind="wa" />}</Info>
+                            <Info label="Email">{party.email && <ContactLinks value={party.email} kind="mail" />}</Info>
                             <Info label="Address">{party.fullAddress}</Info>
                             <Info label="Area">{party.area}</Info>
                             <Info label="City">{party.city}</Info>

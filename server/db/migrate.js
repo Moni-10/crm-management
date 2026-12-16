@@ -8,7 +8,7 @@ const schema = fs.readFileSync(new URL('./schema.sql', import.meta.url), 'utf8')
 // [table, column, definition]
 const COLUMN_UPGRADES = [
     ['salespersons', 'notes', 'TEXT NULL'],
-    ['salespersons', 'whatsapp', 'VARCHAR(20) NULL'],
+    ['salespersons', 'whatsapp', 'VARCHAR(255) NULL'],
     ['salespersons', 'photo', 'MEDIUMTEXT NULL'],
     ['parties', 'alternative_names', 'VARCHAR(255) NULL'],
     ['parties', 'country', "VARCHAR(100) NOT NULL DEFAULT 'India'"],
@@ -25,6 +25,15 @@ const COLUMN_UPGRADES = [
     ['calls', 'machine_number', 'VARCHAR(100) NULL'],
     ['calls', 'address', 'TEXT NULL'],
     ['calls', 'requirement', 'TEXT NULL'],
+    // The day the party came to visit (Salespersons > Add client).
+    ['calls', 'visit_date', 'DATE NULL'],
+    // The client's website(s), comma separated.
+    ['calls', 'website', 'VARCHAR(500) NULL'],
+    // Who visited the client (a salesperson or anyone else).
+    ['calls', 'visited_by', 'VARCHAR(150) NULL'],
+    // Photos / PDFs of the price (quotation, price list) for this client: JSON list of data URLs.
+    ['calls', 'price_images', 'LONGTEXT NULL'],
+    ['calls', 'sir_images', 'LONGTEXT NULL'],
     ['party_visits', 'sno', 'INT NULL'],
     ['visiting_cards', 'details', 'TEXT NULL'],
     // The user who added the record: a role can be limited to editing only its own. NULL = added before this existed.
@@ -37,6 +46,41 @@ const COLUMN_UPGRADES = [
     ['party_visits', 'created_by', 'VARCHAR(40) NULL'],
     ['salespersons', 'created_by', 'VARCHAR(40) NULL']
 ];
+
+// Columns made longer after the first release: [table, column, length, definition]
+// (calls hold several numbers / emails, comma separated).
+const COLUMN_WIDENINGS = [
+    ['calls', 'mobile', 255, 'VARCHAR(255) NULL'],
+    ['calls', 'whatsapp', 255, 'VARCHAR(255) NULL'],
+    ['calls', 'email', 500, 'VARCHAR(500) NULL'],
+    ['calls', 'machine_interest', 500, 'VARCHAR(500) NULL'],
+    // Was one DATE; now every day the party came: "2026-11-02, 2026-12-10".
+    ['calls', 'visit_date', 500, 'VARCHAR(500) NULL'],
+    ['parties', 'alternative_mobile', 255, 'VARCHAR(255) NULL'],
+    ['parties', 'whatsapp_number', 255, 'VARCHAR(255) NULL'],
+    ['parties', 'email', 500, 'VARCHAR(500) NULL'],
+    ['party_visits', 'mobile', 255, 'VARCHAR(255) NOT NULL'],
+    ['party_visits', 'whatsapp', 255, 'VARCHAR(255) NULL'],
+    ['party_visits', 'email', 500, 'VARCHAR(500) NULL'],
+    ['website_enquiries', 'contact_no', 255, 'VARCHAR(255) NULL'],
+    ['salespersons', 'mobile', 255, 'VARCHAR(255) NOT NULL'],
+    ['salespersons', 'whatsapp', 255, 'VARCHAR(255) NULL'],
+    ['salespersons', 'email', 500, 'VARCHAR(500) NULL'],
+    ['quotations', 'mobile', 255, 'VARCHAR(255) NULL'],
+    ['company', 'email', 500, 'VARCHAR(500) NULL']
+];
+
+async function applyColumnWidenings(conn, database) {
+    for (const [table, column, length, definition] of COLUMN_WIDENINGS) {
+        const [rows] = await conn.query(
+            'SELECT CHARACTER_MAXIMUM_LENGTH AS len FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = ?',
+            [database, table, column]
+        );
+        if (rows.length && Number(rows[0].len) < length) {
+            await conn.query(`ALTER TABLE \`${table}\` MODIFY COLUMN \`${column}\` ${definition}`);
+        }
+    }
+}
 
 async function applyColumnUpgrades(conn, database) {
     for (const [table, column, definition] of COLUMN_UPGRADES) {
@@ -92,6 +136,7 @@ export async function migrate() {
         await conn.query(`USE \`${database}\``);
         await conn.query(schema);
         await applyColumnUpgrades(conn, database);
+        await applyColumnWidenings(conn, database);
         await numberOldVisits(conn);
         await syncDefaultSalesTeam(conn);
     } finally {

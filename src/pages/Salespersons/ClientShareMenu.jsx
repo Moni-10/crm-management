@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Copy, FileDown, FileText, Mail, MessageCircle, Send } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useCompany } from '../../context/CompanyContext';
-import { digitsOnly, mailtoUrl, showToast, whatsappUrl } from '../../utils/helpers';
+import { digitsOnly, mailtoUrl, showToast, splitList, whatsappUrl } from '../../utils/helpers';
 import { quotationText } from '../Quotations/ShareMenu';
 
 // Ready-to-send message for a client: the machine they want, their requirement and who to contact.
@@ -17,7 +17,7 @@ export function clientMessage(client, salesperson, companyName) {
         client.requirement && `*Your requirement:* ${client.requirement}`,
         '',
         'We will share the best price and full details with you shortly.',
-        `For any query please contact ${salesperson.fullName}${salesperson.mobile ? ` - ${salesperson.mobile}` : ''}.`,
+        `For any query please contact ${salesperson.fullName}${salesperson.mobile ? ` - ${splitList(salesperson.mobile)[0]}` : ''}.`,
         '',
         'Regards,',
         companyName
@@ -28,11 +28,11 @@ const lower = (v) => String(v || '').trim().toLowerCase();
 
 // Quotations that belong to this client: same company name, or the same mobile number.
 export function quotationsForClient(client, quotations) {
-    const phones = [client.mobileNumber, client.whatsappNumber].map(digitsOnly).filter((d) => d.length >= 10).map((d) => d.slice(-10));
+    const phones = [...splitList(client.mobileNumber), ...splitList(client.whatsappNumber)].map(digitsOnly).filter((d) => d.length >= 10).map((d) => d.slice(-10));
     return quotations.filter((q) => {
         if (lower(q.companyName) && lower(q.companyName) === lower(client.partyName)) return true;
-        const qPhone = digitsOnly(q.mobile).slice(-10);
-        return qPhone.length === 10 && phones.includes(qPhone);
+        // A quotation can hold several numbers: any of them matching is enough.
+        return splitList(q.mobile).map((n) => digitsOnly(n).slice(-10)).some((p) => p.length === 10 && phones.includes(p));
     });
 }
 
@@ -47,7 +47,7 @@ export default function ClientShareMenu({ client, salesperson, quotations }) {
     const buttonRef = useRef(null);
     const menuRef = useRef(null);
 
-    const phone = client.whatsappNumber || client.mobileNumber;
+    const phone = splitList(client.whatsappNumber)[0] || splitList(client.mobileNumber)[0];
     const message = clientMessage(client, salesperson, company.name);
     const clientQuotes = quotationsForClient(client, quotations);
 

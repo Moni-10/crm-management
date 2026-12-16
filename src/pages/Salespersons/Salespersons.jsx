@@ -10,7 +10,8 @@ import { useLoad } from '../../hooks/useLoad';
 import { optional } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { logoFileToDataUrl } from '../../utils/image';
-import { showToast, whatsappUrl } from '../../utils/helpers';
+import { joinList, showToast, splitList } from '../../utils/helpers';
+import { ContactLinks, MultiInput, VisitingCardUpload, hasValue, isEmail, mergeList, toList } from '../../components/contact/ContactInputs';
 import { canBulkUpload, canCreate, canDelete, canEdit, canView } from '../../utils/roleCheck';
 
 const EMPTY = { fullName: '', nickname: '', mobile: '', whatsapp: '', email: '', department: '', employeeId: '', photo: '', notes: '' };
@@ -21,7 +22,17 @@ function SalespersonForm({ person, onClose, onSaved }) {
     const [form, setForm] = useState({ ...EMPTY, ...(person || {}) });
     const [errors, setErrors] = useState({});
     const [busy, setBusy] = useState(false);
-    const set = (key) => (event) => setForm((f) => ({ ...f, [key]: event.target.value }));
+    const set = (key) => (event) => setForm((f) => ({ ...f, [key]: Array.isArray(event) ? event : event.target.value }));
+    // Fills the empty fields from a visiting card and adds its numbers and emails.
+    const fromCard = (c) => {
+        setForm((f) => ({
+            ...f,
+            fullName: f.fullName || c.name,
+            mobile: mergeList(f.mobile, c.phones),
+            email: mergeList(f.email, c.emails)
+        }));
+        showToast('Card read: check the filled details');
+    };
 
     // Photo: uploaded files are shrunk to a small JPEG; a pasted URL is used as is.
     const choosePhoto = async (event) => {
@@ -40,13 +51,15 @@ function SalespersonForm({ person, onClose, onSaved }) {
         event.preventDefault();
         const next = {};
         if (!form.fullName.trim()) next.fullName = 'Enter the full name';
-        if (!form.mobile.trim()) next.mobile = 'Enter a mobile number';
+        if (!hasValue(form.mobile)) next.mobile = 'Enter a mobile number';
+        const badEmail = toList(form.email).find((v) => v.trim() && !isEmail(v));
+        if (badEmail) next.email = `Not a valid email: ${badEmail}`;
         setErrors(next);
         if (Object.keys(next).length) return;
 
         setBusy(true);
         try {
-            const payload = { fullName: form.fullName, nickname: form.nickname, mobile: form.mobile, whatsapp: form.whatsapp, email: form.email, department: form.department, employeeId: form.employeeId, photo: form.photo, notes: form.notes };
+            const payload = { fullName: form.fullName, nickname: form.nickname, mobile: joinList(toList(form.mobile)), whatsapp: joinList(toList(form.whatsapp)), email: joinList(toList(form.email)), department: form.department, photo: form.photo, notes: form.notes };
             if (editing) await salespersonsApi.update({ ...payload, id: person.id });
             else await salespersonsApi.create(payload);
             showToast(editing ? 'Salesperson updated' : 'Salesperson added');
@@ -71,16 +84,17 @@ function SalespersonForm({ person, onClose, onSaved }) {
                 </>
             )}
         >
+            {!editing && <VisitingCardUpload onRead={fromCard} />}
             <div className="form-grid">
                 <Field label="Full name" required error={errors.fullName} htmlFor="sp-name" className="span-2">
                     <input id="sp-name" className="input" value={form.fullName} onChange={set('fullName')} />
                 </Field>
                 <Field label="Nickname / short name" htmlFor="sp-nick"><input id="sp-nick" className="input" value={form.nickname} onChange={set('nickname')} /></Field>
-                <Field label="Mobile number" required error={errors.mobile} htmlFor="sp-mobile"><input id="sp-mobile" className="input" type="tel" value={form.mobile} onChange={set('mobile')} /></Field>
-                <Field label="WhatsApp number" htmlFor="sp-wa"><input id="sp-wa" className="input" type="tel" value={form.whatsapp} onChange={set('whatsapp')} /></Field>
-                <Field label="Email" htmlFor="sp-email"><input id="sp-email" className="input" type="email" value={form.email} onChange={set('email')} /></Field>
+                <Field label="Mobile numbers" required error={errors.mobile} htmlFor="sp-mobile"><MultiInput id="sp-mobile" type="tel" values={form.mobile} onChange={set('mobile')} addLabel="number" /></Field>
+                <Field label="WhatsApp numbers" htmlFor="sp-wa"><MultiInput id="sp-wa" type="tel" values={form.whatsapp} onChange={set('whatsapp')} addLabel="number" /></Field>
+                <Field label="Emails" error={errors.email} htmlFor="sp-email"><MultiInput id="sp-email" type="email" values={form.email} onChange={set('email')} addLabel="email" /></Field>
                 <Field label="Department" htmlFor="sp-dept"><input id="sp-dept" className="input" value={form.department} onChange={set('department')} /></Field>
-                <Field label="Employee ID" htmlFor="sp-emp"><input id="sp-emp" className="input" value={form.employeeId} onChange={set('employeeId')} /></Field>
+                <Field label="Employee ID" htmlFor="sp-emp" hint={form.employeeId ? 'Fixed; it cannot be changed.' : 'Given automatically when saved.'}><input id="sp-emp" className="input" value={form.employeeId || 'Auto'} readOnly disabled /></Field>
                 <div className="field span-2">
                     <span className="field-label">Photo</span>
                     <div className="photo-field">
@@ -202,10 +216,10 @@ export default function Salespersons() {
                                     </div>
                                 </div>
                                 <div className="person-facts">
-                                    <div><Phone aria-hidden="true" /><a href={`tel:${s.mobile}`}>{s.mobile}</a></div>
-                                    {s.whatsapp && <div><MessageCircle aria-hidden="true" /><a href={whatsappUrl(s.whatsapp)} target="_blank" rel="noreferrer">{s.whatsapp}</a></div>}
-                                    {s.email && <div><Mail aria-hidden="true" /><span className="truncate">{s.email}</span></div>}
-                                    {(s.department || s.employeeId) && <div><Briefcase aria-hidden="true" /><span>{[s.department, s.employeeId].filter(Boolean).join(' · ')}</span></div>}
+                                    <div><Phone aria-hidden="true" /><span><ContactLinks value={s.mobile} /></span></div>
+                                    {s.whatsapp && <div><MessageCircle aria-hidden="true" /><span><ContactLinks value={s.whatsapp} kind="wa" /></span></div>}
+                                    {s.email && <div><Mail aria-hidden="true" /><span className="truncate">{splitList(s.email).join(', ')}</span></div>}
+                                    {(s.department || s.employeeId) && <div><Briefcase aria-hidden="true" /><span>{[s.department, s.employeeId && `ID: ${s.employeeId}`].filter(Boolean).join(' · ')}</span></div>}
                                 </div>
                                 <Link to={`/salespersons/${s.id}`} className="btn btn-sm sp-open"><PhoneCall /> Clients, machines &amp; quotations</Link>
                                 <div className="person-foot">

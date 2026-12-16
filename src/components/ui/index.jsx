@@ -3,6 +3,7 @@ import { avatarTone, getInitials, statusTone } from '../../utils/helpers';
 
 export { default as Modal } from './Modal';
 export { default as SearchSelect } from './SearchSelect';
+export { default as ComboInput } from './ComboInput';
 export { default as Toaster } from './Toaster';
 export { ConfirmProvider, useConfirm } from './ConfirmProvider';
 

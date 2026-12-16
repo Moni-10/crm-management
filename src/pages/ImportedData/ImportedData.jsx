@@ -1,13 +1,15 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Download, Printer, Search, Share2, Trash2, Upload, X, Edit2, Plus } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { importedDataApi } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { isAdmin } from '../../utils/roleCheck';
-import { PrintPreviousDataReport } from './PrintPreviousDataReport';
+import { printTableReport } from '../../utils/printHtml';
 import { isFilterActive } from '../../components/filters/columnFilters';
 import { FilterChips, FilterHead } from '../../components/filters/FilterHead';
 import { useColumnFilters } from '../../components/filters/useColumnFilters';
 import { cellValue, columnLabel, visibleColumns } from './columns';
+import BulkEditModal from './BulkEditModal';
 
 // Only the parts of the filters the server needs, so unchanged/empty filters don't refetch.
 const serializeFilters = (filters) => {
@@ -59,7 +61,7 @@ function DateTextInput({ value, onChange, placeholder }) {
     );
 }
 
-const PRINT_LIMIT = 10000;
+const PRINT_CHUNK = 5000; // rows per request while loading everything for print
 const PAGE_SIZES = [25, 50, 100];
 const IMPORT_CHUNK = 2000;
 
@@ -73,13 +75,13 @@ export default function ImportedData() {
     const [result, setResult] = useState({ items: [], total: 0, sheets: [], sheetCounts: {}, columns: [] });
     const [loading, setLoading] = useState(true);
     const [notice, setNotice] = useState(null);
-    const [searchText, setSearchText] = useState('');
+    const [searchParams] = useSearchParams();
+    const [searchText, setSearchText] = useState(() => searchParams.get('q') || '');
     const [filterSheet, setFilterSheet] = useState('');
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
     const [showImport, setShowImport] = useState(false);
     const [showAddModal, setShowAddModal] = useState(false);
-    const [showPrint, setShowPrint] = useState(false);
     const [editingId, setEditingId] = useState(null);
     const [formData, setFormData] = useState({});
     const [formFields, setFormFields] = useState([]);
@@ -88,6 +90,14 @@ export default function ImportedData() {
     const columnFilter = useColumnFilters(() => setPage(1));
     const [reloadKey, setReloadKey] = useState(0);
     const [loadedOnce, setLoadedOnce] = useState(false);
+    // Ticked row ids for Bulk Edit, kept with the search they were ticked in.
+    const [selection, setSelection] = useState({ key: '', ids: new Set() });
+    const [showBulk, setShowBulk] = useState(false);
+    // Excel-style selected cells: "rowId\u0001column" -> { id, column }, kept with the search they were picked in.
+    const [cellSel, setCellSel] = useState({ key: '', cells: new Map(), anchor: null });
+    const [cellValueInput, setCellValueInput] = useState('');
+    const [savingCells, setSavingCells] = useState(false);
+    const cellInputRef = useRef(null);
 
     const pageCount = Math.max(1, Math.ceil(result.total / pageSize));
     const filtersParam = serializeFilters(columnFilter.filters);
@@ -100,6 +110,106 @@ export default function ImportedData() {
         () => ({ q: searchText.trim(), sheetName: filterSheet, filters: filtersParam }),
         [searchText, filterSheet, filtersParam]
     );
+
+    // A new search or filter shows other rows: its ticks start empty.
+    const selectionKey = JSON.stringify(baseQuery);
+    const selected = selection.key === selectionKey ? selection.ids : new Set();
+    const setSelected = (update) => setSelection((prev) => ({
+        key: selectionKey,
+        ids: update(prev.key === selectionKey ? prev.ids : new Set())
+    }));
+
+    const pageIds = result.items.map((i) => i.id);
+    const allOnPageTicked = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
+    const toggleRow = (id) => setSelected((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id); else next.add(id);
+        return next;
+    });
+    const togglePage = () => setSelected((prev) => {
+        const next = new Set(prev);
+        pageIds.forEach((id) => (allOnPageTicked ? next.delete(id) : next.add(id)));
+        return next;
+    });
+
+    const pickedCells = cellSel.key === selectionKey ? cellSel.cells : new Map();
+    const clearCells = () => { setCellSel({ key: '', cells: new Map(), anchor: null }); setCellValueInput(''); };
+
+    // Click = one cell, Ctrl+click = add/remove a cell, Shift+click = the block from the last clicked cell.
+    const clickCell = (e, rowIndex, colIndex) => {
+        if (!isAdmin(user)) return;
+        const cellKey = (r, c) => `${result.items[r].id}\u0001${columns[c]}`;
+        const entry = (r, c) => [cellKey(r, c), { id: result.items[r].id, column: columns[c] }];
+        const current = pickedCells;
+        const anchor = cellSel.key === selectionKey ? cellSel.anchor : null;
+        let cells;
+        if (e.shiftKey && anchor) {
+            cells = new Map();
+            for (let r = Math.min(anchor.r, rowIndex); r <= Math.max(anchor.r, rowIndex); r += 1) {
+                for (let c = Math.min(anchor.c, colIndex); c <= Math.max(anchor.c, colIndex); c += 1) cells.set(...entry(r, c));
+            }
+            setCellSel({ key: selectionKey, cells, anchor });
+            requestAnimationFrame(() => cellInputRef.current?.focus());
+            return;
+        }
+        if (e.ctrlKey || e.metaKey) {
+            cells = new Map(current);
+            const k = cellKey(rowIndex, colIndex);
+            if (cells.has(k)) cells.delete(k); else cells.set(...entry(rowIndex, colIndex));
+        } else {
+            cells = new Map([entry(rowIndex, colIndex)]);
+            setCellValueInput(String(cellValue(result.items[rowIndex].data, columns[colIndex]) ?? ''));
+        }
+        setCellSel({ key: selectionKey, cells, anchor: { r: rowIndex, c: colIndex } });
+        // Like Excel: after picking cells you can type straight away.
+        requestAnimationFrame(() => cellInputRef.current?.select());
+    };
+
+    const fillCells = async () => {
+        if (pickedCells.size === 0) return;
+        setSavingCells(true);
+        try {
+            const res = await importedDataApi.bulkUpdate({ cells: [...pickedCells.values()], mode: 'set', value: cellValueInput });
+            setNotice({ type: 'success', text: `Changed ${res.changed.toLocaleString('en-IN')} cells.` });
+            clearCells();
+            load();
+        } catch (error) {
+            setNotice({ type: 'error', text: `Could not change the cells: ${error.message}` });
+        } finally {
+            setSavingCells(false);
+        }
+    };
+
+    // Filter menu "Change ticked values to": every row whose cell is a ticked value (other filters
+    // and the search applied, as in the value list) gets the new value.
+    const valueReplacerForServer = isAdmin(user) ? {
+        canReplace: () => true,
+        run: async (column, values, value, { dryRun = false } = {}) => {
+            const others = Object.fromEntries(Object.entries(columnFilter.filters).filter(([c, f]) => c !== column && isFilterActive(f)));
+            const res = await importedDataApi.bulkUpdate({
+                q: searchText.trim(), sheetName: filterSheet, filters: { ...others, [column]: { values } },
+                column, mode: 'set', value, dryRun
+            });
+            if (!dryRun) {
+                setNotice({ type: 'success', text: `Changed ${res.changed.toLocaleString('en-IN')} cells.` });
+                load();
+            }
+            return res;
+        }
+    } : undefined;
+
+    // Ctrl+H opens Find & Replace, as in Excel.
+    useEffect(() => {
+        if (!isAdmin(user)) return undefined;
+        const onKey = (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'h') {
+                e.preventDefault();
+                setShowBulk(true);
+            }
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [user]);
 
     // Unique values for a column's filter menu (other columns' filters applied).
     const loadValues = useCallback((column, search) => importedDataApi.distinct({ ...baseQuery, column, search }), [baseQuery]);
@@ -230,20 +340,32 @@ export default function ImportedData() {
         URL.revokeObjectURL(url);
     };
 
+    // Prints every matching row (all pages, every column), however many paper pages it takes.
     const handlePrint = async () => {
-        if (result.items.length === 0) {
+        if (result.total === 0) {
             setNotice({ type: 'error', text: 'No data to print' });
             return;
         }
-
         try {
-            setNotice({ type: 'success', text: 'Loading all data for print...' });
-            const allData = await importedDataApi.query({ ...baseQuery, page: 1, pageSize: PRINT_LIMIT });
-            setNotice(allData.total > PRINT_LIMIT
-                ? { type: 'error', text: `Only the first ${PRINT_LIMIT.toLocaleString('en-IN')} of ${allData.total.toLocaleString('en-IN')} rows are printed. Use a filter to print fewer rows.` }
-                : null);
-            setResult(allData);
-            setTimeout(() => setShowPrint(true), 100);
+            const rows = [];
+            let total = 0;
+            for (let p = 1; ; p += 1) {
+                setNotice({ type: 'success', text: `Loading data for print… ${rows.length.toLocaleString('en-IN')}${total ? ` of ${total.toLocaleString('en-IN')}` : ''} rows` });
+                const chunk = await importedDataApi.query({ ...baseQuery, page: p, pageSize: PRINT_CHUNK });
+                rows.push(...chunk.items);
+                total = chunk.total;
+                if (rows.length >= total || chunk.items.length === 0) break;
+            }
+            const cols = visibleColumns(result.columns, rows, (c) => isFilterActive(columnFilter.filters[c]));
+            const showSheet = !filterSheet;
+            printTableReport({
+                title: filterSheet ? `Previous Data: ${filterSheet}` : 'Previous Data',
+                subtitle: `${rows.length.toLocaleString('en-IN')} rows.`,
+                headers: ['#', ...(showSheet ? ['File'] : []), ...cols.map(columnLabel)],
+                rows: rows.map((item, i) => [i + 1, ...(showSheet ? [item.sheet_name || ''] : []), ...cols.map((c) => cellValue(item.data, c) ?? '')]),
+                landscape: true
+            });
+            setNotice(null);
         } catch (error) {
             setNotice({ type: 'error', text: `Could not load data: ${error.message}` });
         }
@@ -371,6 +493,9 @@ export default function ImportedData() {
                 {isAdmin(user) && <button className="btn" onClick={openAddModal} disabled={result.sheets.length === 0} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <Plus size={18} /> Add New
                 </button>}
+                {isAdmin(user) && <button className="btn" onClick={() => setShowBulk(true)} disabled={result.total === 0} style={{ display: 'flex', alignItems: 'center', gap: 8 }} title="Find and replace text in many rows at once (Ctrl+H)">
+                    <Edit2 size={18} /> Find &amp; Replace{selected.size > 0 ? ` (${fmt(selected.size)} rows ticked)` : ''}
+                </button>}
                 <button className="btn" onClick={handleExportCSV} disabled={result.items.length === 0} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <Download size={18} /> Download CSV
                 </button>
@@ -403,6 +528,26 @@ export default function ImportedData() {
                 </select>
             </div>
 
+            {isAdmin(user) && pickedCells.size > 0 && (
+                <form className="cell-fill-bar" onSubmit={(e) => { e.preventDefault(); fillCells(); }}
+                    style={{ position: 'sticky', top: 0, zIndex: 5, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '10px 14px', marginBottom: 12, background: 'var(--primary-soft)', border: '1px solid var(--primary)', borderRadius: 10 }}>
+                    <strong style={{ fontSize: 14 }}>{pickedCells.size} {pickedCells.size === 1 ? 'cell' : 'cells'} selected</strong>
+                    <input
+                        ref={cellInputRef}
+                        className="input"
+                        value={cellValueInput}
+                        onChange={(e) => setCellValueInput(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Escape') clearCells(); }}
+                        placeholder="New value for all selected cells"
+                        aria-label="New value for the selected cells"
+                        style={{ flex: '1 1 240px' }}
+                    />
+                    <button type="submit" className="btn btn-primary" disabled={savingCells}>{savingCells ? 'Saving…' : 'Change all'}</button>
+                    <button type="button" className="btn" onClick={clearCells}>Cancel</button>
+                    <span style={{ fontSize: 12, color: 'var(--text-2)', flexBasis: '100%' }}>Ctrl+click adds a cell, Shift+click selects a block. Press Enter to save, Esc to cancel.</span>
+                </form>
+            )}
+
             <FilterChips filter={columnFilter} labelOf={columnLabel} searchText={searchText} onClearSearch={() => { setSearchText(''); setPage(1); }} />
 
             {/* Data Table */}
@@ -412,13 +557,17 @@ export default function ImportedData() {
                         columns={columns.map((key) => ({ key, label: columnLabel(key) }))}
                         filter={columnFilter}
                         loadValues={loadValues}
-                        before={[<th key="no" style={{ width: 50 }}>#</th>]}
+                        replacer={valueReplacerForServer}
+                        before={[
+                            ...(isAdmin(user) ? [<th key="tick" style={{ width: 36 }}><input type="checkbox" checked={allOnPageTicked} onChange={togglePage} aria-label="Select all rows on this page" /></th>] : []),
+                            <th key="no" style={{ width: 50 }}>#</th>
+                        ]}
                         after={[<th key="file" style={{ minWidth: 150 }}>File</th>, <th key="actions" style={{ width: 80, textAlign: 'center' }}>Actions</th>]}
                     />
                     <tbody>
                         {result.items.length === 0 ? (
                             <tr>
-                                <td colSpan={columns.length + 3} style={{ textAlign: 'center', padding: '40px 12px', color: 'var(--text-2)' }}>
+                                <td colSpan={columns.length + (isAdmin(user) ? 4 : 3)} style={{ textAlign: 'center', padding: '40px 12px', color: 'var(--text-2)' }}>
                                     {isSearching
                                         ? <>No rows match these filters. <button type="button" className="btn" onClick={clearAllFilters} style={{ marginLeft: 8 }}>Clear filters</button></>
                                         : 'No data found. Import Excel to get started.'}
@@ -426,15 +575,24 @@ export default function ImportedData() {
                             </tr>
                         ) : (
                             result.items.map((item, index) => (
-                                <tr key={item.id}>
+                                <tr key={item.id} style={selected.has(item.id) ? { background: 'var(--primary-soft)' } : undefined}>
+                                    {isAdmin(user) && <td style={{ width: 36 }}><input type="checkbox" checked={selected.has(item.id)} onChange={() => toggleRow(item.id)} aria-label={`Select row ${((page - 1) * pageSize) + index + 1}`} /></td>}
                                     <td style={{ width: '50px', fontVariantNumeric: 'tabular-nums', fontSize: 13 }}>
                                         {((page - 1) * pageSize) + index + 1}
                                     </td>
-                                    {columns.map((field) => (
-                                        <td key={`${item.id}-${field}`} style={{ fontSize: 13, color: 'var(--text-2)', maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                    {columns.map((field, colIndex) => {
+                                        const picked = pickedCells.has(`${item.id}\u0001${field}`);
+                                        return (
+                                        <td
+                                            key={`${item.id}-${field}`}
+                                            onMouseDown={(e) => { if (e.shiftKey && isAdmin(user)) e.preventDefault(); }}
+                                            onClick={(e) => clickCell(e, index, colIndex)}
+                                            style={{ fontSize: 13, color: 'var(--text-2)', maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', cursor: isAdmin(user) ? 'cell' : undefined, ...(picked ? { background: 'var(--primary-soft)', boxShadow: 'inset 0 0 0 2px var(--primary)', color: 'var(--text-1)' } : {}) }}
+                                        >
                                             {String(cellValue(item.data, field) || '—')}
                                         </td>
-                                    ))}
+                                        );
+                                    })}
                                     <td style={{ fontSize: 12, color: 'var(--text-3)', maxWidth: '200px', overflowWrap: 'anywhere' }}>{item.sheet_name}</td>
                                     <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
                                         {isAdmin(user) && <button type="button" className="icon-btn sm" onClick={() => openEditModal(item)} title="Edit">
@@ -489,6 +647,22 @@ export default function ImportedData() {
                         ))}
                     </div>
                 </div>
+            )}
+
+            {showBulk && (
+                <BulkEditModal
+                    columns={result.columns}
+                    selectedIds={[...selected]}
+                    total={result.total}
+                    baseQuery={baseQuery}
+                    onClose={() => setShowBulk(false)}
+                    onDone={(text) => {
+                        setShowBulk(false);
+                        setSelected(() => new Set());
+                        setNotice({ type: 'success', text });
+                        load();
+                    }}
+                />
             )}
 
             {/* Add/Edit Modal */}
@@ -555,12 +729,6 @@ export default function ImportedData() {
                 </div>
             )}
 
-            <PrintPreviousDataReport
-                visible={showPrint}
-                onClose={() => { setShowPrint(false); load(); }}
-                data={result.items}
-                firstRow={(page - 1) * pageSize}
-            />
         </div>
     );
 }

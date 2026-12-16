@@ -1,37 +1,95 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, Building2, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
-import { partiesApi, salespersonsApi } from '../../api';
+import { ArrowDown, ArrowUp, Building2, Download, FileSpreadsheet, Pencil, Plus, Printer, Search, Share2, Trash2, Upload } from 'lucide-react';
+import { callsApi, importedDataApi, partiesApi, salespersonsApi } from '../../api';
 import BulkUploadModal from '../../components/bulk/BulkUploadModal';
 import ExportButton from '../../components/bulk/ExportButton';
-import { Badge, EmptyState, ErrorState, Loading, PageHeader, SearchSelect, useConfirm } from '../../components/ui';
+import { Badge, EmptyState, ErrorState, Loading, PageHeader, useConfirm } from '../../components/ui';
+import { distinctValues, filterRows } from '../../components/filters/columnFilters';
+import { FilterChips, FilterHead } from '../../components/filters/FilterHead';
+import { FindReplaceButton } from '../../components/filters/FindReplace';
+import { valueReplacer } from '../../components/filters/valueReplacer';
+import { useColumnFilters } from '../../components/filters/useColumnFilters';
 import { PARTY_COLUMNS } from '../../config/columns';
 import { useLoad } from '../../hooks/useLoad';
 import { optional } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
-import { showToast } from '../../utils/helpers';
-import { canBulkUpload, canCreate, canDelete, canEdit } from '../../utils/roleCheck';
-import PartyForm, { PARTY_STATUSES } from './PartyForm';
+import { showToast, splitList, todayIso } from '../../utils/helpers';
+import { printTableReport } from '../../utils/printHtml';
+import { csvBlob, downloadCsv } from '../../utils/spreadsheet';
+import { canBulkUpload, canCreate, canDelete, canEdit, canView } from '../../utils/roleCheck';
+import { cellValue, columnLabel, visibleColumns } from '../ImportedData/columns';
+import PartyForm, { PARTY_READ_OPTIONS, preparePartyRows } from './PartyForm';
+import ClientForm from '../Salespersons/ClientForm';
+
+// Columns used by Download CSV, Print and Share.
+const LIST_COLUMNS = [
+    ['S.No', (p) => p.sno],
+    ['Type', (p) => p.source],
+    ['Company', (p) => p.companyName],
+    ['Party Name', (p) => p.partyName],
+    ['Mobile', (p) => p.primaryMobile],
+    ['Salesperson', (p) => p.salespersonName],
+    ['City', (p) => p.city],
+    ['State', (p) => p.state],
+    ['Status', (p) => p.partyStatus],
+    ['Machines', (p) => p.machines.map((m) => m.name).join(', ')]
+];
+const EXCEL_PREVIEW = 50; // Excel-data rows shown under the parties while searching
 
 const SORTS = {
     companyName: (p) => p.companyName.toLowerCase(),
     salespersonName: (p) => (p.salespersonName || '').toLowerCase(),
     city: (p) => (p.city || '').toLowerCase(),
     partyStatus: (p) => p.partyStatus,
-    machines: (p) => p.machines.length
+    machineCount: (p) => p.machineCount,
+    source: (p) => p.source
 };
 
-function SortHeader({ label, sortKey, sort, onSort, className }) {
-    const active = sort.key === sortKey;
-    return (
-        <th className={className} aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
-            <button type="button" className="sort" onClick={() => onSort(sortKey)}>
-                {label}
-                {active && (sort.dir === 'asc' ? <ArrowUp /> : <ArrowDown />)}
-            </button>
-        </th>
-    );
+// Table columns, each with an Excel-style filter (keys are fields of the rows below).
+const TABLE_COLUMNS = [
+    { key: 'sno', label: 'S.No', minWidth: 80, sortable: false },
+    { key: 'companyName', label: 'Company', minWidth: 180 },
+    { key: 'salespersonName', label: 'Salesperson', minWidth: 140 },
+    { key: 'primaryMobile', label: 'Mobile', minWidth: 130, sortable: false },
+    { key: 'city', label: 'City', minWidth: 120 },
+    { key: 'partyStatus', label: 'Status', minWidth: 120 },
+    { key: 'machineCount', label: 'Machines', minWidth: 110 },
+    { key: 'source', label: 'Type', minWidth: 150 }
+];
+const SALESPERSON_CLIENT = 'Salesperson client';
+const lower = (v) => String(v || '').trim().toLowerCase();
+
+// A salesperson's client (saved from the salesperson's page) shown as a row of this list.
+const clientToRow = (c, person) => {
+    const machines = splitList(c.machineInterest).map((name) => ({ name }));
+    return {
+        id: `client-${c.id}`, clientId: c.id, call: c, salespersonId: person.id, kind: 'client', source: SALESPERSON_CLIENT,
+        companyName: c.partyName || '', partyName: c.contactPerson || '', partyNickname: c.nickname || '',
+        primaryMobile: splitList(c.mobileNumber)[0] || '', alternativeMobile: splitList(c.mobileNumber).slice(1).join(', '),
+        whatsappNumber: c.whatsappNumber || '', email: c.email || '', city: c.city || '', state: c.state || '', address: c.address || '',
+        salespersonName: person.fullName, partyStatus: SALESPERSON_CLIENT, remarks: c.notes || '',
+        machines, machineCount: machines.length
+    };
+};
+const labelOf = (key) => TABLE_COLUMNS.find((c) => c.key === key)?.label || key;
+
+// Columns Find & Replace may change. A salesperson client is saved as a call, so its fields are renamed.
+const REPLACE_COLUMNS = [
+    { key: 'companyName', label: 'Company' },
+    { key: 'primaryMobile', label: 'Mobile' },
+    { key: 'city', label: 'City' },
+    { key: 'partyStatus', label: 'Status', when: (p) => p.kind === 'party' }
+];
+async function saveReplaced(p, patch) {
+    if (p.kind === 'party') return partiesApi.update({ id: p.id, ...patch });
+    const body = { id: p.clientId };
+    if ('companyName' in patch) body.partyName = patch.companyName;
+    if ('city' in patch) body.city = patch.city;
+    if ('primaryMobile' in patch) body.mobileNumber = [patch.primaryMobile, ...splitList(p.call.mobileNumber).slice(1)].filter(Boolean).join(', ');
+    return callsApi.update(body);
 }
+
 
 export default function Parties() {
     const navigate = useNavigate();
@@ -40,48 +98,130 @@ export default function Parties() {
     const [searchParams, setSearchParams] = useSearchParams();
 
     const { data, loading, error, reload } = useLoad(async () => {
-        const [parties, salespersons] = await Promise.all([partiesApi.list(), optional(salespersonsApi.list())]);
-        return { parties, salespersons };
+        const [parties, salespersons, calls] = await Promise.all([
+            partiesApi.list(), optional(salespersonsApi.list()), optional(callsApi.query({ page: 1, pageSize: 5000 }), { items: [] })
+        ]);
+        return { parties, salespersons, calls: calls.items || [] };
     });
 
     const [query, setQuery] = useState('');
-    const [filters, setFilters] = useState({ salesperson: searchParams.get('salesperson') || '', status: '', city: '' });
+    const columnFilter = useColumnFilters();
+    const { filters } = columnFilter;
     const [sort, setSort] = useState({ key: 'companyName', dir: 'asc' });
     // false = closed, true = add, object = edit
-    const [formParty, setFormParty] = useState(searchParams.get('add') === '1' && canCreate(user, 'parties'));
+    const [formParty, setFormParty] = useState(false);
     const [showBulk, setShowBulk] = useState(false);
+    // Add New / a salesperson client's edit: the same form as on a salesperson's page. null = closed, {} = add.
+    const [formClient, setFormClient] = useState(searchParams.get('add') === '1' && canCreate(user, 'calls') ? {} : null);
 
-    const parties = data?.parties;
     const salespersons = data?.salespersons || [];
-    const cities = useMemo(() => [...new Set((parties || []).map((p) => p.city).filter(Boolean))].sort(), [parties]);
+    // Parties, then every salesperson's clients (matched on "Handled By": full name or nickname).
+    const parties = useMemo(() => {
+        if (!data) return undefined;
+        const own = data.parties.map((p) => ({ ...p, machineCount: p.machines.length, source: 'Party', kind: 'party' }));
+        const byName = new Map();
+        for (const sp of data.salespersons || []) [sp.fullName, sp.nickname].filter(Boolean).forEach((n) => byName.set(lower(n), sp));
+        const clients = (data.calls || []).map((c) => byName.get(lower(c.handledBy)) && clientToRow(c, byName.get(lower(c.handledBy)))).filter(Boolean);
+        return [...own, ...clients];
+    }, [data]);
+    const partyCount = parties ? parties.filter((p) => p.kind === 'party').length : 0;
+    const clientCount = parties ? parties.length - partyCount : 0;
+    // Each salesperson with how many parties + clients they have, for the quick buttons.
+    const perSalesperson = useMemo(() => {
+        const counts = new Map();
+        for (const p of parties || []) if (p.salespersonName) counts.set(p.salespersonName, (counts.get(p.salespersonName) || 0) + 1);
+        return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+    }, [parties]);
 
-    const visible = useMemo(() => {
+    // A link such as /parties?salesperson=<id> (from Salespersons) opens with that salesperson's filter ticked.
+    const linkedSalesperson = searchParams.get('salesperson');
+    const { setFilter } = columnFilter;
+    useEffect(() => {
+        const person = linkedSalesperson && data?.salespersons?.find((s) => s.id === linkedSalesperson);
+        if (person) setFilter('salespersonName', { values: [person.fullName] });
+    }, [linkedSalesperson, data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // Rows matching the search box, before the column filters.
+    const searched = useMemo(() => {
         if (!parties) return [];
         const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-        const rows = parties.filter((p) => {
-            if (filters.salesperson && p.assignedSalesperson !== filters.salesperson) return false;
-            if (filters.status && p.partyStatus !== filters.status) return false;
-            if (filters.city && p.city !== filters.city) return false;
-            if (words.length === 0) return true;
+        if (words.length === 0) return parties;
+        return parties.filter((p) => {
             const haystack = [p.companyName, p.partyName, p.partyNickname, p.primaryMobile, p.alternativeMobile, p.email, p.city, p.state, p.salespersonName,
                 ...p.machines.map((m) => m.name)].join(' ').toLowerCase();
             return words.every((w) => haystack.includes(w));
         });
+    }, [parties, query]);
+    // Unique values for a column's filter menu (other columns' filters applied).
+    const loadValues = useCallback(async (column, search) => distinctValues(filterRows(searched, filters, column), column, search), [searched, filters]);
+
+    const visible = useMemo(() => {
+        const rows = [...filterRows(searched, filters)];
         const getter = SORTS[sort.key];
         rows.sort((a, b) => {
             const x = getter(a); const y = getter(b);
             const result = typeof x === 'number' ? x - y : String(x).localeCompare(String(y));
             return sort.dir === 'asc' ? result : -result;
         });
-        return rows;
-    }, [parties, query, filters, sort]);
+        return rows.map((p, i) => ({ ...p, sno: i + 1 }));
+    }, [searched, filters, sort]);
+
+    // While searching, also look in the imported Excel data (e.g. a salesperson name such as "neha" finds her clients).
+    const showExcel = canView(user, 'importedData');
+    const [excel, setExcel] = useState({ q: '', items: [], total: 0, columns: [], loading: false, error: '' });
+    useEffect(() => {
+        const q = query.trim();
+        if (!showExcel || !q) { setExcel({ q: '', items: [], total: 0, columns: [], loading: false, error: '' }); return undefined; }
+        let stale = false;
+        setExcel((e) => ({ ...e, loading: true, error: '' }));
+        const timer = setTimeout(async () => {
+            try {
+                const result = await importedDataApi.query({ q, page: 1, pageSize: EXCEL_PREVIEW });
+                if (!stale) setExcel({ q, items: result.items, total: result.total, columns: result.columns, loading: false, error: '' });
+            } catch (err) {
+                if (!stale) setExcel({ q, items: [], total: 0, columns: [], loading: false, error: err.message || 'Could not search Excel data' });
+            }
+        }, 400);
+        return () => { stale = true; clearTimeout(timer); };
+    }, [query, showExcel]);
+    const excelColumns = visibleColumns(excel.columns, excel.items, () => false);
+
+    // Download, print and share use the parties currently shown, so search and filters apply.
+    const headers = LIST_COLUMNS.map(([label]) => label);
+    const toRows = () => visible.map((p) => LIST_COLUMNS.map(([, get]) => get(p) ?? ''));
+    const csvName = `parties-${todayIso()}.csv`;
+    const nothingShown = visible.length === 0;
+    const print = () => printTableReport({ title: 'Parties', subtitle: `${visible.length.toLocaleString('en-IN')} parties.`, headers, rows: toRows(), landscape: true });
+    const share = async () => {
+        const file = new File([csvBlob(headers, toRows())], csvName, { type: 'text/csv' });
+        try {
+            if (navigator.canShare?.({ files: [file] })) {
+                await navigator.share({ title: 'Parties', files: [file] });
+            } else {
+                await navigator.clipboard.writeText([headers, ...toRows()].map((row) => row.join('\t')).join('\n'));
+                showToast(`Copied ${visible.length} parties. Paste them in Excel, WhatsApp or email.`);
+            }
+        } catch (err) {
+            if (err.name !== 'AbortError') showToast('Could not share. Use Download CSV instead.', 'error');
+        }
+    };
 
     const toggleSort = (key) => setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }));
     const closeForm = () => {
         setFormParty(false);
         if (searchParams.get('add')) setSearchParams({}, { replace: true });
     };
-    const hasFilters = query || filters.salesperson || filters.status || filters.city;
+    const hasFilters = Boolean(query.trim() || columnFilter.activeCount);
+    const clearAll = () => { setQuery(''); columnFilter.clear(); };
+    const tableColumns = TABLE_COLUMNS.map((c) => (c.sortable === false ? c : {
+        ...c,
+        heading: (
+            <button type="button" className="sort" onClick={() => toggleSort(c.key)} aria-label={`Sort by ${c.label}`}>
+                {c.label}
+                {sort.key === c.key && (sort.dir === 'asc' ? <ArrowUp /> : <ArrowDown />)}
+            </button>
+        )
+    }));
 
     const remove = async (party) => {
         const ok = await confirm({
@@ -100,71 +240,107 @@ export default function Parties() {
         }
     };
 
+    const removeClient = async (c) => {
+        const ok = await confirm({ title: `Delete ${c.partyName}?`, message: `This client of ${c.handledBy} is removed. This cannot be undone.`, confirmLabel: 'Delete', danger: true });
+        if (!ok) return false;
+        try {
+            await callsApi.remove(c.id);
+            showToast('Deleted');
+            reload({ silent: true });
+            return true;
+        } catch (err) {
+            showToast(err.message, 'error');
+            return false;
+        }
+    };
+    const closeClientForm = () => {
+        setFormClient(null);
+        if (searchParams.get('add')) setSearchParams({}, { replace: true });
+    };
+
+    const canEditRow = (p) => (p.kind === 'party' ? canEdit(user, 'parties', p) : canEdit(user, 'calls', p.call));
+    const replacer = valueReplacer({ rowsFor: (column) => filterRows(searched, filters, column), columns: REPLACE_COLUMNS, canEdit: canEditRow, save: saveReplaced, onDone: reload });
+
     if (error) return <ErrorState message={error} onRetry={reload} />;
 
     return (
         <div>
-            <PageHeader title="Parties" subtitle={parties ? `${parties.length} customers, prospects and dealers` : ''}>
+            <PageHeader title="Parties" subtitle={parties ? `${partyCount} parties + ${clientCount} salesperson clients` : ''}>
+                {canCreate(user, 'parties') && canBulkUpload(user, 'parties') && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Import Excel</button>}
+                {canCreate(user, 'calls') && <button type="button" className="btn btn-primary" onClick={() => setFormClient({})}><Plus /> Add New</button>}
+                <FindReplaceButton rows={visible} columns={REPLACE_COLUMNS} canEdit={canEditRow} save={saveReplaced} onDone={reload} />
+                <button type="button" className="btn" onClick={() => downloadCsv(csvName, headers, toRows())} disabled={nothingShown}><Download /> Download CSV</button>
                 <ExportButton
                     filename="parties"
                     count={visible.length}
                     getSheets={() => [{ name: 'Parties', columns: PARTY_COLUMNS, records: visible }]}
                 />
-                {canCreate(user, 'parties') && (
-                    <>
-                        {canBulkUpload(user, 'parties') && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Bulk upload</button>}
-                        <button type="button" className="btn btn-primary" onClick={() => setFormParty(true)}><Plus /> Add party</button>
-                    </>
-                )}
+                <button type="button" className="btn" onClick={print} disabled={nothingShown}><Printer /> Print</button>
+                <button type="button" className="btn" onClick={share} disabled={nothingShown}><Share2 /> Share</button>
             </PageHeader>
 
             <div className="toolbar">
                 <div className="search-field grow">
                     <Search aria-hidden="true" />
-                    <input className="input" placeholder="Search by name, mobile, city or machine" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search parties" />
+                    <input className="input" placeholder="Search by name, mobile, city, machine or salesperson" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search parties" />
                 </div>
-                <SearchSelect className="filter-select" value={filters.salesperson} onChange={(v) => setFilters({ ...filters, salesperson: v })} emptyLabel="All salespersons" aria-label="Filter by salesperson" searchPlaceholder="Search salespersons..."
-                    options={salespersons.map((s) => ({ value: s.id, label: s.fullName }))} />
-                <select className="select" value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value })} aria-label="Filter by status">
-                    <option value="">All statuses</option>
-                    {PARTY_STATUSES.map((s) => <option key={s}>{s}</option>)}
-                </select>
-                <SearchSelect className="filter-select" value={filters.city} onChange={(v) => setFilters({ ...filters, city: v })} emptyLabel="All cities" aria-label="Filter by city" searchPlaceholder="Search cities..."
-                    options={cities.map((c) => ({ value: c, label: c }))} />
                 {hasFilters && (
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setQuery(''); setFilters({ salesperson: '', status: '', city: '' }); }}>Clear filters</button>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={clearAll}>Clear filters</button>
                 )}
             </div>
 
+            {perSalesperson.length > 0 && (
+                <div className="sp-quick" role="group" aria-label="Show one salesperson's parties and clients">
+                    <span className="muted">Salesperson:</span>
+                    {perSalesperson.map(([name, count]) => {
+                        const on = filters.salespersonName?.values?.length === 1 && filters.salespersonName.values[0] === name;
+                        return (
+                            <button key={name} type="button" className={`sp-quick-btn ${on ? 'on' : ''}`} aria-pressed={on}
+                                onClick={() => setFilter('salespersonName', on ? null : { values: [name] })}>
+                                {name} <b>{count}</b>
+                            </button>
+                        );
+                    })}
+                </div>
+            )}
+
+            <FilterChips filter={columnFilter} labelOf={labelOf} searchText={query} onClearSearch={() => setQuery('')} />
+
             <div className="card">
-                {loading && !parties ? <Loading label="Loading parties..." /> : visible.length === 0 ? (
+                {loading && !parties ? <Loading label="Loading parties..." /> : parties.length === 0 ? (
                     <EmptyState
                         icon={Building2}
-                        title={hasFilters ? 'No parties match' : 'No parties yet'}
-                        action={!hasFilters && canCreate(user, 'parties') && <button type="button" className="btn btn-primary" onClick={() => setFormParty(true)}><Plus /> Add your first party</button>}
+                        title="No parties yet"
+                        action={canCreate(user, 'calls') && <button type="button" className="btn btn-primary" onClick={() => setFormClient({})}><Plus /> Add your first party</button>}
                     >
-                        {hasFilters ? 'Try a different search or clear the filters.' : 'Parties are your customers, prospects and dealers.'}
+                        Parties are your customers, prospects and dealers.
                     </EmptyState>
                 ) : (
                     <div className="table-wrap">
                         <table className="table stack">
-                            <thead>
-                                <tr>
-                                    <SortHeader label="Company" sortKey="companyName" sort={sort} onSort={toggleSort} />
-                                    <SortHeader label="Salesperson" sortKey="salespersonName" sort={sort} onSort={toggleSort} />
-                                    <th>Mobile</th>
-                                    <SortHeader label="City" sortKey="city" sort={sort} onSort={toggleSort} />
-                                    <SortHeader label="Status" sortKey="partyStatus" sort={sort} onSort={toggleSort} />
-                                    <SortHeader label="Machines" sortKey="machines" sort={sort} onSort={toggleSort} className="num" />
-                                    <th className="actions"><span className="sr-only">Actions</span></th>
-                                </tr>
-                            </thead>
+                            <FilterHead
+                                columns={tableColumns}
+                                replacer={replacer}
+                                filter={columnFilter}
+                                loadValues={loadValues}
+                                after={[<th key="actions" className="actions"><span className="sr-only">Actions</span></th>]}
+                            />
                             <tbody>
-                                {visible.map((p) => (
-                                    <tr key={p.id} className="link-row" onClick={() => navigate(`/parties/${p.id}`)}>
+                                {visible.length === 0 && (
+                                    <tr>
+                                        <td colSpan={TABLE_COLUMNS.length + 1} style={{ textAlign: 'center', padding: '32px 12px' }} className="muted">
+                                            No parties match. <button type="button" className="btn btn-ghost btn-sm" onClick={clearAll}>Clear filters</button>
+                                        </td>
+                                    </tr>
+                                )}
+                                {visible.map((p) => {
+                                    const href = p.kind === 'client' ? `/salespersons/${p.salespersonId}` : `/parties/${p.id}`;
+                                    return (
+                                    <tr key={p.id} className="link-row" onClick={() => navigate(href)}>
+                                        <td data-label="S.No" className="muted">{p.sno}</td>
                                         <td data-label="Company">
                                             <div style={{ textAlign: 'left' }}>
-                                                <Link to={`/parties/${p.id}`} className="cell-main" onClick={(e) => e.stopPropagation()}>{p.companyName}</Link>
+                                                <Link to={href} className="cell-main" onClick={(e) => e.stopPropagation()}>{p.companyName}</Link>
                                                 <div className="cell-sub">{p.partyName}</div>
                                             </div>
                                         </td>
@@ -172,9 +348,15 @@ export default function Parties() {
                                         <td data-label="Mobile">{p.primaryMobile}</td>
                                         <td data-label="City">{p.city || '-'}</td>
                                         <td data-label="Status"><Badge>{p.partyStatus}</Badge></td>
-                                        <td data-label="Machines" className="num">{p.machines.length}</td>
+                                        <td data-label="Machines" className="num" title={p.machines.map((m) => m.name).join(', ')}>{p.machines.length}</td>
+                                        <td data-label="Type">{p.kind === 'client' ? <Badge tone="info" plain>{SALESPERSON_CLIENT}</Badge> : <span className="muted">Party</span>}</td>
                                         <td className="actions" onClick={(e) => e.stopPropagation()}>
-                                            {canEdit(user, 'parties', p) || canDelete(user, 'parties') ? (
+                                            {p.kind === 'client' ? (
+                                                <div className="row-actions">
+                                                    {canEdit(user, 'calls', p.call) && <button type="button" className="icon-btn" onClick={() => setFormClient(p.call)} title="Edit" aria-label={`Edit ${p.companyName}`}><Pencil /></button>}
+                                                    {canDelete(user, 'calls') && <button type="button" className="icon-btn danger" onClick={() => removeClient(p.call)} aria-label={`Delete ${p.companyName}`}><Trash2 /></button>}
+                                                </div>
+                                            ) : canEdit(user, 'parties', p) || canDelete(user, 'parties') ? (
                                                 <div className="row-actions">
                                                     {canEdit(user, 'parties', p) && <button type="button" className="icon-btn" onClick={() => setFormParty(p)} aria-label={`Edit ${p.companyName}`}><Pencil /></button>}
                                                     {canDelete(user, 'parties') && <button type="button" className="icon-btn danger" onClick={() => remove(p)} aria-label={`Delete ${p.companyName}`}><Trash2 /></button>}
@@ -182,12 +364,51 @@ export default function Parties() {
                                             ) : null}
                                         </td>
                                     </tr>
-                                ))}
+                                    );
+                                })}
                             </tbody>
                         </table>
                     </div>
                 )}
             </div>
+
+            {showExcel && query.trim() && (
+                <div className="card" style={{ marginTop: 16 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '12px 16px', flexWrap: 'wrap' }}>
+                        <strong style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <FileSpreadsheet size={18} aria-hidden="true" />
+                            Excel data {excel.loading ? '(searching...)' : `: ${excel.total.toLocaleString('en-IN')} matching clients`}
+                        </strong>
+                        {excel.total > excel.items.length && (
+                            <Link to={`/imported-data?q=${encodeURIComponent(query.trim())}`} className="btn btn-sm">
+                                Showing {excel.items.length}. See all {excel.total.toLocaleString('en-IN')} in Excel Data
+                            </Link>
+                        )}
+                    </div>
+                    {excel.error ? <p className="muted" style={{ padding: '0 16px 16px' }}>{excel.error}</p>
+                        : excel.items.length === 0 ? (!excel.loading && <p className="muted" style={{ padding: '0 16px 16px' }}>No clients in the Excel data match this search.</p>)
+                        : (
+                            <div className="table-wrap">
+                                <table className="table">
+                                    <thead>
+                                        <tr>
+                                            <th>File</th>
+                                            {excelColumns.map((c) => <th key={c}>{c.trim().toUpperCase() === 'COMING' ? 'Salesperson' : columnLabel(c)}</th>)}
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {excel.items.map((item) => (
+                                            <tr key={item.id}>
+                                                <td className="muted">{String(item.sheet_name || '').replace(/_part\d+_.*/, '').replace(/_/g, ' ')}</td>
+                                                {excelColumns.map((c) => <td key={c}>{String(cellValue(item.data, c) ?? '')}</td>)}
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                </div>
+            )}
 
             {formParty && (
                 <PartyForm
@@ -197,12 +418,22 @@ export default function Parties() {
                     onSaved={() => { closeForm(); reload({ silent: true }); }}
                 />
             )}
+            {formClient && (
+                <ClientForm
+                    client={formClient.id ? formClient : null}
+                    salespersons={salespersons}
+                    onClose={closeClientForm}
+                    onSaved={() => reload({ silent: true })}
+                    onDelete={canDelete(user, 'calls') ? async (c) => { if (await removeClient(c)) closeClientForm(); } : null}
+                />
+            )}
             {showBulk && (
                 <BulkUploadModal
                     title="Bulk upload parties"
                     columns={PARTY_COLUMNS}
-                    hint="Salesperson can be a name, nickname, mobile or employee ID of an existing salesperson."
-                    onUpload={partiesApi.bulkCreate}
+                    hint="Any layout: columns are matched by their headings or by what they hold (numbers, emails); anything else goes into Remarks. Salesperson can be a name, nickname, mobile or employee ID of an existing salesperson."
+                    readOptions={PARTY_READ_OPTIONS}
+                    onUpload={(records) => partiesApi.bulkCreate(preparePartyRows(records))}
                     onDone={() => reload({ silent: true })}
                     onClose={() => setShowBulk(false)}
                 />

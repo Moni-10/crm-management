@@ -1,15 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { FileText, Pencil, Plus, Printer, Search, Trash2 } from 'lucide-react';
+import { Download, FileText, Pencil, Plus, Printer, Search, Share2, Trash2, Upload } from 'lucide-react';
 import { partiesApi, quotationsApi } from '../../api';
 import ExportButton from '../../components/bulk/ExportButton';
+import BulkUploadModal from '../../components/bulk/BulkUploadModal';
+import { quotationTotals } from '../../components/quotation/quotationSheet';
+import { printTableReport } from '../../utils/printHtml';
+import { csvBlob, downloadCsv } from '../../utils/spreadsheet';
 import { Badge, EmptyState, ErrorState, Loading, PageHeader, SearchSelect, useConfirm } from '../../components/ui';
 import { QUOTATION_COLUMNS, QUOTATION_ITEM_COLUMNS } from '../../config/columns';
 import { useLoad } from '../../hooks/useLoad';
 import { optional } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { formatCurrency, formatDate, showToast, todayIso } from '../../utils/helpers';
-import { canCreate, canDelete, canEdit } from '../../utils/roleCheck';
+import { canBulkUpload, canCreate, canDelete, canEdit } from '../../utils/roleCheck';
 import QuotationForm, { EMPTY_ITEM, QUOTATION_STATUSES } from './QuotationForm';
 import QuotationPrintView from './QuotationPrintView';
 import ShareMenu from './ShareMenu';
@@ -33,6 +37,55 @@ const blankQuotation = (quotations) => ({
     status: 'Draft', totalAmount: 0
 });
 
+// Download CSV / Print / Share: one row per quotation.
+const LIST_COLUMNS = [
+    ['S.No', (q, i) => i + 1],
+    ['Quotation No', (q) => q.quotationNumber],
+    ['Date', (q) => (q.quotationDate ? formatDate(q.quotationDate) : '')],
+    ['Company', (q) => q.companyName],
+    ['Party Name', (q) => q.partyName],
+    ['Mobile', (q) => q.mobile],
+    ['Salesperson', (q) => q.salespersonName],
+    ['Machines', (q) => q.machineDetails.map((m) => [m.machineName, m.quantity > 1 ? `x${m.quantity}` : ''].filter(Boolean).join(' ')).filter(Boolean).join(', ')],
+    ['Amount', (q) => formatCurrency(q.totalAmount)],
+    ['Status', (q) => q.status],
+    ['Valid Until', (q) => (q.validityDate ? formatDate(q.validityDate) : '')]
+];
+
+// Import Excel: one row per machine; rows with the same Quotation No become one quotation.
+const IMPORT_COLUMNS = [
+    { key: 'quotationNumber', label: 'Quotation No', aliases: ['Quotation Number', 'Quote No', 'Quotation'], example: '' },
+    { key: 'quotationDate', label: 'Date', aliases: ['Quotation Date'], example: todayIso() },
+    { key: 'companyName', label: 'Company', required: true, aliases: ['Company Name', 'Party', 'Client'], example: 'Sharma Packaging' },
+    { key: 'partyName', label: 'Party Name', aliases: ['Contact Person', 'Client Name', 'Name'], example: 'Rakesh Sharma' },
+    { key: 'mobile', label: 'Mobile', aliases: ['Mobile Number', 'Phone', 'Contact No'], example: '9810045612' },
+    { key: 'address', label: 'Address', example: '' },
+    { key: 'salespersonName', label: 'Salesperson', aliases: ['Sales Person'], example: 'Aman' },
+    { key: 'status', label: 'Status', example: 'Draft' },
+    { key: 'machineName', label: 'Machine', aliases: ['Machine Name', 'Machines'], example: 'Rotogravure Printing Machine' },
+    { key: 'machineModel', label: 'Model', aliases: ['Machine Model'], example: '' },
+    { key: 'specifications', label: 'Specifications', aliases: ['Specs'], example: '' },
+    { key: 'quantity', label: 'Quantity', aliases: ['Qty'], example: '1' },
+    { key: 'unitPrice', label: 'Unit Price', aliases: ['Price', 'Rate'], example: '9200000' },
+    { key: 'discount', label: 'Discount', example: '0' },
+    { key: 'gstTax', label: 'GST %', aliases: ['GST'], example: '18' },
+    { key: 'validityDate', label: 'Valid Until', aliases: ['Validity', 'Validity Date'], example: '' },
+    { key: 'paymentTerms', label: 'Payment Terms', example: '' },
+    { key: 'deliveryTerms', label: 'Delivery Terms', example: '' },
+    { key: 'notes', label: 'Notes', aliases: ['Remarks'], example: '' }
+];
+const numberOf = (v) => Number(String(v ?? '').replace(/[^\d.-]/g, '')) || 0;
+// 16/12/2026, 16-12-2026 or an Excel day number -> 2026-12-16.
+const toIso = (value) => {
+    const v = String(value ?? '').trim();
+    if (!v) return '';
+    if (/^\d{4}-\d{2}-\d{2}/.test(v)) return v.slice(0, 10);
+    const dmy = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/.exec(v);
+    if (dmy) return `${dmy[3].length === 2 ? `20${dmy[3]}` : dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+    if (/^\d{5}$/.test(v)) return new Date(Date.UTC(1899, 11, 30) + Number(v) * 86400000).toISOString().slice(0, 10);
+    return '';
+};
+
 export default function Quotations() {
     const confirm = useConfirm();
     const { user } = useAuth();
@@ -46,6 +99,7 @@ export default function Quotations() {
     const [filters, setFilters] = useState({ status: '', partyId: '' });
     const [form, setForm] = useState(null); // { initial, editingId } while the form is open
     const [printing, setPrinting] = useState(null); // { data, download } while the print screen is open
+    const [showImport, setShowImport] = useState(false);
 
     const quotations = data?.quotations;
     const parties = data?.parties || [];
@@ -105,6 +159,58 @@ export default function Quotations() {
         }
     };
 
+    // Download CSV, Print and Share use the quotations shown (search and filters apply).
+    const headers = LIST_COLUMNS.map(([label]) => label);
+    const toRows = () => visible.map((q, i) => LIST_COLUMNS.map(([, get]) => get(q, i) ?? ''));
+    const csvName = `quotations-${todayIso()}.csv`;
+    const printList = () => printTableReport({ title: 'Quotations', subtitle: `${visible.length.toLocaleString('en-IN')} quotations.`, headers, rows: toRows(), landscape: true });
+    const shareList = async () => {
+        const file = new File([csvBlob(headers, toRows())], csvName, { type: 'text/csv' });
+        try {
+            if (navigator.canShare?.({ files: [file] })) {
+                await navigator.share({ title: 'Quotations', files: [file] });
+            } else {
+                await navigator.clipboard.writeText([headers, ...toRows()].map((row) => row.join('\t')).join('\n'));
+                showToast(`Copied ${visible.length} quotations. Paste them in Excel, WhatsApp or email.`);
+            }
+        } catch (err) {
+            if (err.name !== 'AbortError') showToast('Could not share. Use Download CSV instead.', 'error');
+        }
+    };
+    // Rows -> quotations (same Quotation No = one quotation with several machines); new numbers continue the series.
+    const importQuotations = async (records) => {
+        const groups = new Map();
+        const used = [...(quotations || [])];
+        records.forEach((r, i) => {
+            const key = String(r.quotationNumber || '').trim() || `row-${i}`;
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key).push(r);
+        });
+        const list = [...groups.entries()].map(([key, rows]) => {
+            const first = rows[0];
+            const quotationNumber = key.startsWith('row-') ? nextQuotationNumber(used) : key;
+            used.push({ quotationNumber });
+            const machineDetails = rows.filter((r) => r.machineName || r.unitPrice).map((r) => {
+                const quantity = numberOf(r.quantity) || 1;
+                const unitPrice = numberOf(r.unitPrice);
+                return { machineName: r.machineName || '', machineModel: r.machineModel || '', specifications: r.specifications || '', quantity, unitPrice, amount: quantity * unitPrice };
+            });
+            const party = parties.find((p) => p.companyName.trim().toLowerCase() === String(first.companyName || '').trim().toLowerCase());
+            const q = {
+                ...blankQuotation(used), quotationNumber,
+                quotationDate: toIso(first.quotationDate) || todayIso(), validityDate: toIso(first.validityDate),
+                partyId: party?.id || '', companyName: first.companyName || '', partyName: first.partyName || party?.partyName || '',
+                mobile: first.mobile || party?.primaryMobile || '', address: first.address || '', salespersonName: first.salespersonName || '',
+                status: QUOTATION_STATUSES.find((st) => st.toLowerCase() === String(first.status || '').trim().toLowerCase()) || 'Draft',
+                gstTax: numberOf(first.gstTax), discount: numberOf(first.discount),
+                paymentTerms: first.paymentTerms || '', deliveryTerms: first.deliveryTerms || '', notes: first.notes || '',
+                machineDetails: machineDetails.length ? machineDetails : [{ ...EMPTY_ITEM }]
+            };
+            return { ...q, totalAmount: quotationTotals(q).grand };
+        });
+        return quotationsApi.bulkCreate(list);
+    };
+
     if (error) return <ErrorState message={error} onRetry={reload} />;
     if (loading && !data) return <Loading label="Loading quotations..." />;
 
@@ -135,6 +241,13 @@ export default function Quotations() {
             {!form && !printing && (
                 <div>
                     <PageHeader title="Quotations" subtitle={`${quotations.length} quotations`}>
+                        {canCreate(user, 'quotations') && canBulkUpload(user, 'quotations') && <button type="button" className="btn" onClick={() => setShowImport(true)}><Upload /> Import Excel</button>}
+                        {canCreate(user, 'quotations') && (
+                            <button type="button" className="btn btn-primary" onClick={() => setForm({ initial: blankQuotation(quotations), editingId: null })}>
+                                <Plus /> Add New
+                            </button>
+                        )}
+                        <button type="button" className="btn" onClick={() => downloadCsv(csvName, headers, toRows())} disabled={visible.length === 0}><Download /> Download CSV</button>
                         <ExportButton
                             filename="quotations"
                             count={visible.length}
@@ -147,11 +260,8 @@ export default function Quotations() {
                                 }
                             ]}
                         />
-                        {canCreate(user, 'quotations') && (
-                            <button type="button" className="btn btn-primary" onClick={() => setForm({ initial: blankQuotation(quotations), editingId: null })}>
-                                <Plus /> New quotation
-                            </button>
-                        )}
+                        <button type="button" className="btn" onClick={printList} disabled={visible.length === 0}><Printer /> Print</button>
+                        <button type="button" className="btn" onClick={shareList} disabled={visible.length === 0}><Share2 /> Share</button>
                     </PageHeader>
 
                     <div className="toolbar">
@@ -220,6 +330,17 @@ export default function Quotations() {
                         )}
                     </div>
                 </div>
+            )}
+
+            {showImport && (
+                <BulkUploadModal
+                    title="Bulk upload quotations"
+                    columns={IMPORT_COLUMNS}
+                    hint="One row per machine. Rows with the same Quotation No become one quotation; an empty Quotation No gets the next number. Totals are worked out from quantity, price, discount and GST."
+                    onUpload={importQuotations}
+                    onDone={() => reload({ silent: true })}
+                    onClose={() => setShowImport(false)}
+                />
             )}
         </>
     );

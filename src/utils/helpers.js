@@ -68,6 +68,10 @@ export const statusTone = (status) => STATUS_TONES[status] || 'neutral';
 
 export const digitsOnly = (value) => String(value || '').replace(/\D/g, '');
 
+// Several numbers or emails kept in one field: "98..., 97..." <-> ['98...', '97...']
+export const splitList = (value) => String(value || '').split(/\s*[,;\n]\s*/).map((v) => v.trim()).filter(Boolean);
+export const joinList = (values) => [...new Set(values.map((v) => String(v || '').trim()).filter(Boolean))].join(', ');
+
 // Opens the mail app with a ready message. WhatsApp-style *bold* markers are removed for email.
 export const mailtoUrl = (to, subject, body) =>
     `mailto:${String(to || '').replace(/[\s?&#]/g, '')}?subject=${encodeURIComponent(subject || '')}&body=${encodeURIComponent(String(body || '').replace(/\*/g, ''))}`;

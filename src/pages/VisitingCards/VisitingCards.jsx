@@ -16,7 +16,7 @@ const toLink = (url) => (/^https?:\/\//i.test(url) ? url : `https://${url}`);
 const detailsOf = (card) => (Array.isArray(card?.details) ? card.details : []);
 
 // Phone photos are several MB; shrink to a JPEG that is still sharp enough to read (and cheap to send and store).
-function shrinkImage(file, maxSide = 1400, quality = 0.85) {
+export function shrinkImage(file, maxSide = 1400, quality = 0.85) {
     return new Promise((resolve, reject) => {
         const url = URL.createObjectURL(file);
         const img = new Image();
@@ -38,7 +38,7 @@ const MAX_PDF_BYTES = 5 * 1024 * 1024;
 const isPdf = (value) => String(value || '').startsWith('data:application/pdf');
 
 // PDFs are kept as they are (no shrinking), up to 5 MB.
-function readPdf(file) {
+export function readPdf(file) {
     return new Promise((resolve, reject) => {
         if (file.size > MAX_PDF_BYTES) { reject(new Error('The PDF is too large: keep it under 5 MB')); return; }
         const reader = new FileReader();
@@ -52,7 +52,7 @@ function readPdf(file) {
 }
 
 // Browsers block opening data: links directly, so open the file through a blob link.
-function openFile(dataUrl) {
+export function openFile(dataUrl) {
     const [head, body] = dataUrl.split(',');
     const type = /^data:([^;]+)/.exec(head)?.[1] || 'application/octet-stream';
     const bytes = Uint8Array.from(atob(body), (c) => c.charCodeAt(0));

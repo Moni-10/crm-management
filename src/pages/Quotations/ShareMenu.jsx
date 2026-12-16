@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Copy, FileDown, Mail, MessageCircle, Share2 } from 'lucide-react';
-import { mailtoUrl, showToast, whatsappUrl } from '../../utils/helpers';
+import { mailtoUrl, showToast, splitList, whatsappUrl } from '../../utils/helpers';
 
 const inr = (value) => `₹${(Number(value) || 0).toLocaleString('en-IN')}`;
 
@@ -71,7 +71,7 @@ export default function ShareMenu({ quotation, onDownload }) {
                     <a
                         className="menu-item"
                         role="menuitem"
-                        href={whatsappUrl(quotation.mobile, quotationText(quotation))}
+                        href={whatsappUrl(splitList(quotation.mobile)[0], quotationText(quotation))}
                         target="_blank"
                         rel="noreferrer"
                         onClick={() => setOpen(false)}

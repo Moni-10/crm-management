@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import {
-    BarChart3, Bell, Building2, CalendarDays, Clock, DatabaseBackup, FileText, Globe, LayoutDashboard, Mail, MapPin, Menu, Phone, Users, X, ChevronLeft, Settings, ContactRound, Contact, Globe2, Upload
+    BarChart3, Bell, Building2, CalendarDays, DatabaseBackup, FileText, Globe, LayoutDashboard, Mail, MapPin, Menu, Phone, Users, X, ChevronLeft, Settings, ContactRound, Contact, Globe2, Upload
 } from 'lucide-react';
 import BrandMark from './BrandMark';
 import GlobalSearch from './GlobalSearch';
@@ -52,38 +52,36 @@ const NAV_GROUPS = [
     {
         label: 'Overview',
         items: [
-            { to: '/', label: 'Dashboard', icon: LayoutDashboard },
-            { to: '/company', label: 'Company Team', icon: Users },
-            { to: '/company-profile', label: 'Company Profile', icon: ContactRound },
-            { to: '/our-websites', label: 'Our Websites', icon: Globe2 },
-            { to: '/visiting-cards', label: 'Visiting Cards', icon: Contact, section: 'cards' }
+            { to: '/', color: '#2563eb', label: 'Dashboard', icon: LayoutDashboard },
+            { to: '/company', color: '#7c3aed', label: 'Company Team', icon: Users },
+            { to: '/company-profile', color: '#0891b2', label: 'Company Profile', icon: ContactRound },
+            { to: '/our-websites', color: '#059669', label: 'Our Websites', icon: Globe2 },
+            { to: '/visiting-cards', color: '#0284c7', label: 'Visiting Cards', icon: Contact, section: 'cards' }
         ]
     },
     {
         label: 'Customers',
         items: [
-            { to: '/parties', label: 'Parties', icon: Building2, section: 'parties' },
-            { to: '/salespersons', label: 'Salespersons', icon: Users, section: 'salespersons' },
-            { to: '/party-visits', label: 'Party Visit Details', icon: MapPin, section: 'visits' },
-            { to: '/website-enquiries', label: 'Website Enquiry', icon: Globe, section: 'enquiries' },
-            { to: '/imported-data', label: 'Previous Data', icon: Upload, section: 'importedData' },
-            { to: '/calling-details', label: 'Calling Data', icon: Phone, section: 'calls' }
+            { to: '/parties', color: '#ea580c', label: 'Parties', icon: Building2, section: 'parties' },
+            { to: '/salespersons', color: '#db2777', label: 'Salespersons', icon: Users, section: 'salespersons' },
+            { to: '/party-visits', color: '#dc2626', label: 'Party Visit Details', icon: MapPin, section: 'visits' },
+            { to: '/website-enquiries', color: '#0d9488', label: 'Website Enquiry', icon: Globe, section: 'enquiries' },
+            { to: '/imported-data', color: '#4f46e5', label: 'Previous Data', icon: Upload, section: 'importedData' }
         ]
     },
     {
         label: 'Sales',
         items: [
-            { to: '/quotations', label: 'Quotations', icon: FileText, section: 'quotations' },
-            { to: '/followups', label: 'Follow-ups', icon: Clock, section: 'events' },
-            { to: '/calendar', label: 'Calendar', icon: CalendarDays, section: 'events' }
+            { to: '/quotations', color: '#ca8a04', label: 'Quotations', icon: FileText, section: 'quotations' },
+            { to: '/calendar', color: '#16a34a', label: 'Calendar', icon: CalendarDays, section: 'events' }
         ]
     },
     {
         label: 'Insights',
         items: [
-            { to: '/reports', label: 'Reports', icon: BarChart3, section: 'reports' },
-            { to: '/backup', label: 'Backup & restore', icon: DatabaseBackup, section: 'backup' },
-            { to: '/settings', label: 'Settings', icon: Settings }
+            { to: '/reports', color: '#9333ea', label: 'Reports', icon: BarChart3, section: 'reports' },
+            { to: '/backup', color: '#475569', label: 'Backup & restore', icon: DatabaseBackup, section: 'backup' },
+            { to: '/settings', color: '#64748b', label: 'Settings', icon: Settings }
         ]
     }
 ];
@@ -94,7 +92,13 @@ export default function Layout() {
     const { pathname } = useLocation();
     const { user } = useAuth();
     const navGroups = NAV_GROUPS
-        .map((group) => ({ ...group, items: group.items.filter((item) => !item.section || canView(user, item.section)) }))
+        .map((group) => ({
+            ...group,
+            items: group.items
+                .filter((item) => (item.sections ? item.sections.some((sec) => canView(user, sec)) : !item.section || canView(user, item.section)))
+                // Only the cards page may be seen: link straight to it.
+                .map((item) => (item.sections && !canView(user, item.sections[0]) ? { ...item, to: item.also[0] } : item))
+        }))
         .filter((group) => group.items.length > 0);
     const [menuOpen, setMenuOpen] = useState(false);
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -120,15 +124,15 @@ export default function Layout() {
                     {navGroups.map((group) => (
                         <div key={group.label} className="nav-group">
                             {!sidebarCollapsed && <div className="nav-label">{group.label}</div>}
-                            {group.items.map(({ to, label, icon: Icon }) => (
+                            {group.items.map(({ to, also = [], label, color, icon: Icon }) => (
                                 <Link
                                     key={to}
                                     to={to}
-                                    className={`nav-link ${isActive(to, pathname) ? 'active' : ''}`}
-                                    aria-current={isActive(to, pathname) ? 'page' : undefined}
+                                    className={`nav-link ${[to, ...also].some((p) => isActive(p, pathname)) ? 'active' : ''}`}
+                                    aria-current={[to, ...also].some((p) => isActive(p, pathname)) ? 'page' : undefined}
                                     title={sidebarCollapsed ? label : undefined}
                                 >
-                                    <Icon aria-hidden="true" />
+                                    <i className="nav-icon" style={{ '--nav-c': color }}><Icon aria-hidden="true" /></i>
                                     {!sidebarCollapsed && <span>{label}</span>}
                                 </Link>
                             ))}

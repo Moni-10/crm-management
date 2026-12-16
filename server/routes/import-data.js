@@ -2,7 +2,7 @@ import express from 'express';
 import { randomUUID } from 'crypto';
 import { pool } from '../db/pool.js';
 import { requireAdmin } from '../auth/middleware.js';
-import { distinctValues, forgetSheet, searchImportedData } from '../lib/imported-data.js';
+import { bulkUpdateImportedData, distinctValues, forgetSheet, searchImportedData } from '../lib/imported-data.js';
 
 const router = express.Router();
 const INSERT_BATCH = 250; // keeps each INSERT under MySQL's default 1 MB packet limit
@@ -88,6 +88,22 @@ router.post('/import', requireAdmin, async (req, res, next) => {
         next(error);
     } finally {
         conn?.release();
+    }
+});
+
+// Bulk edit one column in many rows (admin only), see bulkUpdateImportedData for the body.
+router.post('/bulk-update', requireAdmin, async (req, res, next) => {
+    try {
+        const { column, cells, mode = 'set', find = '', value = '', ids, q, sheetName, matchCase = false, wholeCell = false, dryRun = false } = req.body;
+        const hasCells = Array.isArray(cells) && cells.length > 0;
+        if (!column && !hasCells) return res.status(400).json({ error: 'Choose a column' });
+        if (mode !== 'set' && mode !== 'replace') return res.status(400).json({ error: 'Unknown change type' });
+        if (mode === 'replace' && !String(find)) return res.status(400).json({ error: 'Enter the text to find' });
+        if (mode === 'set' && column === '*' && !hasCells) return res.status(400).json({ error: 'Choose one column to set' });
+        const filters = typeof req.body.filters === 'string' ? parseFilters(req.body.filters) : req.body.filters;
+        res.json(await bulkUpdateImportedData({ q, sheetName, filters, ids, cells, column, mode, find, value, matchCase, wholeCell, dryRun }));
+    } catch (error) {
+        next(error);
     }
 });
 

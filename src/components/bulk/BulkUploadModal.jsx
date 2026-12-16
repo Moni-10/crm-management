@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Download } from 'lucide-react';
 import { Modal } from '../ui';
-import { downloadCsv, readSpreadsheet, rowsToRecords } from '../../utils/spreadsheet';
+import { SPREADSHEET_ACCEPT, downloadCsv, readSpreadsheet, rowsToRecords } from '../../utils/spreadsheet';
 
 /**
  * Generic "upload a spreadsheet" dialog.
@@ -13,36 +13,48 @@ import { downloadCsv, readSpreadsheet, rowsToRecords } from '../../utils/spreads
  *   onClose    - called when the dialog is dismissed
  *   onDone     - called on close when at least one row was imported (refresh the page's data)
  *   hint       - optional extra line shown under the column list
+ *   readOptions - optional rowsToRecords options, to read files in any layout (see utils/spreadsheet.js)
  */
-export default function BulkUploadModal({ title, columns, onUpload, onClose, onDone, hint }) {
+export default function BulkUploadModal({ title, columns, onUpload, onClose, onDone, hint, readOptions }) {
     const [parsed, setParsed] = useState(null);
     const [fileName, setFileName] = useState('');
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
     const [result, setResult] = useState(null);
+    const [skipped, setSkipped] = useState([]); // files that could not be used, with the reason
 
     const templateName = `${title.replace(/^Bulk upload\s*/i, '').toLowerCase().replace(/\s+/g, '-')}-template.csv`;
 
+    // One or more files: their rows are put together and uploaded at once. A file that cannot be used
+    // is skipped (and named); the others still go through.
     const handleFile = async (event) => {
-        const file = event.target.files?.[0];
+        const files = [...(event.target.files || [])];
         setParsed(null);
         setResult(null);
         setError('');
-        if (!file) return;
-        setFileName(file.name);
-        try {
-            const rows = await readSpreadsheet(file);
-            const next = rowsToRecords(rows, columns);
-            if (next.missingRequired.length > 0) {
-                setError(`Missing required column(s): ${next.missingRequired.join(', ')}`);
-            } else if (next.records.length === 0) {
-                setError('No data rows found in this file');
-            } else {
-                setParsed(next);
+        setSkipped([]);
+        if (files.length === 0) return;
+        setFileName(files.length === 1 ? files[0].name : `${files.length} files`);
+        const merged = { records: [], rowNumbers: [], unknownHeaders: [], missingRequired: [] };
+        const problems = [];
+        for (const file of files) {
+            try {
+                const next = rowsToRecords(await readSpreadsheet(file), columns, readOptions);
+                if (next.missingRequired.length > 0) problems.push(`${file.name}: missing column(s) ${next.missingRequired.join(', ')}`);
+                else if (next.records.length === 0) problems.push(`${file.name}: no data rows`);
+                else {
+                    merged.records.push(...next.records);
+                    // With several files, errors name the file as well as the row.
+                    merged.rowNumbers.push(...next.rowNumbers.map((n) => (files.length > 1 ? `${file.name} row ${n}` : n)));
+                    merged.unknownHeaders.push(...next.unknownHeaders.filter((h) => !merged.unknownHeaders.includes(h)));
+                }
+            } catch (err) {
+                problems.push(`${file.name}: ${err.message || 'could not be read'}`);
             }
-        } catch (err) {
-            setError(err.message || 'Could not read this file');
         }
+        setSkipped(problems);
+        if (merged.records.length === 0) setError(files.length === 1 ? problems[0]?.replace(`${files[0].name}: `, '') || 'No data rows found in this file' : 'None of the files had rows to import');
+        else setParsed(merged);
     };
 
     const runUpload = async () => {
@@ -63,7 +75,7 @@ export default function BulkUploadModal({ title, columns, onUpload, onClose, onD
         if (result?.created > 0) onDone?.();
     };
 
-    const previewColumns = columns.filter((c) => parsed?.records.some((r) => r[c.key])).slice(0, 5);
+    const previewColumns = columns.filter((c) => parsed?.records.some((r) => r[c.key])).slice(0, 8);
 
     return (
         <Modal
@@ -83,8 +95,8 @@ export default function BulkUploadModal({ title, columns, onUpload, onClose, onD
         >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 <p>
-                    Upload a <strong>.csv</strong> or <strong>.xlsx</strong> file. The first row must be the column headers.
-                    Columns marked * are required.
+                    Upload an Excel file (.xlsx, .xls), OpenOffice (.ods), CSV, text or contacts (.vcf) file.
+                    {readOptions ? ' Columns are matched by their headings, or by what they contain.' : ' The first row must be the column headers. Columns marked * are required.'}
                 </p>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                     {columns.map((c) => (
@@ -101,10 +113,16 @@ export default function BulkUploadModal({ title, columns, onUpload, onClose, onD
                     >
                         <Download /> Download template
                     </button>
-                    <input type="file" accept=".csv,.xlsx" onChange={handleFile} disabled={busy} aria-label="Choose a file to upload" />
+                    <input type="file" multiple accept={SPREADSHEET_ACCEPT} onChange={handleFile} disabled={busy} aria-label="Choose one or more files to upload" />
+                    <span className="muted" style={{ fontSize: 13 }}>You can select several files at once (hold Ctrl).</span>
                 </div>
 
                 {error && <div className="alert error" role="alert"><span>{error}</span></div>}
+                {skipped.length > 0 && parsed && (
+                    <div className="alert warning" role="status">
+                        <span>Skipped {skipped.length} file(s): {skipped.join('; ')}</span>
+                    </div>
+                )}
 
                 {parsed && !result && (
                     <div>
@@ -116,13 +134,13 @@ export default function BulkUploadModal({ title, columns, onUpload, onClose, onD
                             <table className="table">
                                 <thead><tr>{previewColumns.map((c) => <th key={c.key}>{c.label}</th>)}</tr></thead>
                                 <tbody>
-                                    {parsed.records.slice(0, 5).map((record, i) => (
+                                    {parsed.records.slice(0, 10).map((record, i) => (
                                         <tr key={i}>{previewColumns.map((c) => <td key={c.key}>{record[c.key]}</td>)}</tr>
                                     ))}
                                 </tbody>
                             </table>
                         </div>
-                        {parsed.records.length > 5 && <p className="muted" style={{ fontSize: 13, marginTop: 6 }}>Showing the first 5 of {parsed.records.length} rows.</p>}
+                        {parsed.records.length > 10 && <p className="muted" style={{ fontSize: 13, marginTop: 6 }}>Showing the first 10 of {parsed.records.length} rows.</p>}
                     </div>
                 )}
 
@@ -134,7 +152,7 @@ export default function BulkUploadModal({ title, columns, onUpload, onClose, onD
                         {result.errors.length > 0 && (
                             <ul style={{ maxHeight: 160, overflowY: 'auto', fontSize: 14, paddingLeft: 20, marginTop: 10 }}>
                                 {result.errors.slice(0, 50).map((e, i) => (
-                                    <li key={i}>Row {parsed.rowNumbers[e.row - 1] ?? e.row}: {e.message}</li>
+                                    <li key={i}>{typeof parsed.rowNumbers[e.row - 1] === 'string' ? parsed.rowNumbers[e.row - 1] : `Row ${parsed.rowNumbers[e.row - 1] ?? e.row}`}: {e.message}</li>
                                 ))}
                                 {result.errors.length > 50 && <li>…and {result.errors.length - 50} more</li>}
                             </ul>

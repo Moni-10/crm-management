@@ -52,3 +52,6 @@
 
 /* The banner is always a light picture, so its heading keeps dark ink in dark mode too. */
 .team-banner h1 { color: #082b5a; }
+
+/* Designation pill in the department cards: dark blue, white text (like the red Founder pill). */
+.team-page .team-card-info .team-role-pill { display: inline-block !important; width: auto !important; max-width: 100%; margin-top: 3px; padding: 3px 10px !important; border-radius: 999px; background: #062b5c !important; color: #fff !important; -webkit-text-fill-color: #fff; opacity: 1 !important; font-size: 11px !important; font-weight: 700 !important; line-height: 1.4; }

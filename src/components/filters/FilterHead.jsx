@@ -10,8 +10,10 @@ import { describeFilter, isFilterActive, needsNoValue, opLabel } from './columnF
  *   filter     - the object returned by useColumnFilters()
  *   loadValues - async (column, search) => { values: [{ value, count }], truncated }; must be memoised
  *   before / after - extra <th> cells around the columns
+ *   replacer   - optional { canReplace(column), run(column, values, newValue, { dryRun }) } to change
+ *                ticked values from the filter menu (see valueReplacer.js)
  */
-export function FilterHead({ columns, filter, loadValues, before = [], after = [] }) {
+export function FilterHead({ columns, filter, loadValues, before = [], after = [], replacer }) {
     const [open, setOpen] = useState(null); // { column, rect }
     const close = useCallback(() => setOpen(null), []);
     const openColumn = open && columns.find((c) => c.key === open.column);
@@ -79,6 +81,8 @@ export function FilterHead({ columns, filter, loadValues, before = [], after = [
                     loadValues={loadValues}
                     onApply={(f) => { filter.setFilter(openColumn.key, f); close(); }}
                     onClose={close}
+                    replaceValues={replacer?.canReplace(openColumn.key) ? (values, value, options) => replacer.run(openColumn.key, values, value, options) : undefined}
+                    onReplaced={close}
                 />,
                 document.body
             )}

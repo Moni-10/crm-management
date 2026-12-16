@@ -2,9 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Download, Edit2, Plus, Printer, Share2, Trash2, Upload, X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { callsApi, salespersonsApi } from '../../api';
+import { MultiInput, VisitList, VisitingCardUpload, isEmail, mergeList, toIsoDate, toList } from '../../components/contact/ContactInputs';
+import { joinList, showToast as toast, splitList } from '../../utils/helpers';
+import { SPREADSHEET_ACCEPT, parseVcf } from '../../utils/spreadsheet';
 import { useAuth } from '../../context/AuthContext';
 import { canBulkUpload, canCreate, canDelete, canEdit } from '../../utils/roleCheck';
-import { PrintCallingSheet } from './PrintCallingSheet';
+import { printTableReport } from '../../utils/printHtml';
 
 // Calling Data is built for very large sheets: every row lives in MySQL, and the page only ever asks the
 // server for one page of results (search, filters and paging run in the database, see server/routes/calls.js).
@@ -26,6 +29,7 @@ const emptyForm = () => ({
     mobileNumber: '',
     whatsappNumber: '',
     email: '',
+    website: '',
     city: '',
     state: '',
     address: '',
@@ -33,6 +37,7 @@ const emptyForm = () => ({
     callTime: '10:00',
     duration: '',
     machineInterest: '',
+    visitedBy: '',
     machineNumber: '',
     requirement: '',
     callType: 'Visited',
@@ -50,12 +55,15 @@ const SHEET_COLUMNS = [
     { key: 'mobileNumber', label: 'Mobile', className: 'sheet-num' },
     { key: 'whatsappNumber', label: 'WhatsApp', className: 'sheet-num' },
     { key: 'email', label: 'Email' },
+    { key: 'website', label: 'Website' },
     { key: 'city', label: 'City' },
     { key: 'address', label: 'Address', className: 'sheet-notes' },
     { key: 'callDate', label: 'Call Date', className: 'sheet-num', render: (c) => formatDate(c.callDate) },
+    { key: 'visitDate', label: 'Party Visits', render: (c) => <VisitList value={c.visitDate} formatDate={formatDate} /> },
     { key: 'callTime', label: 'Call Time', className: 'sheet-num' },
     { key: 'duration', label: 'Duration (mins)', className: 'sheet-num sheet-right' },
     { key: 'machineInterest', label: 'Machine Interest' },
+    { key: 'visitedBy', label: 'Visited By' },
     { key: 'machineNumber', label: 'Machine Number' },
     { key: 'requirement', label: 'Requirement', className: 'sheet-notes' },
     {
@@ -70,16 +78,19 @@ const SHEET_COLUMNS = [
 const FORM_FIELDS = [
     { key: 'partyName', label: 'Party Name', required: true },
     { key: 'nickname', label: 'Nick Name' },
-    { key: 'contactPerson', label: 'Contact Person' },
-    { key: 'mobileNumber', label: 'Mobile', type: 'tel' },
-    { key: 'whatsappNumber', label: 'WhatsApp', type: 'tel' },
-    { key: 'email', label: 'Email', type: 'email' },
+    { key: 'contactPerson', label: 'Client Name' },
+    { key: 'mobileNumber', label: 'Mobile numbers', type: 'tel', multi: 'number' },
+    { key: 'whatsappNumber', label: 'WhatsApp numbers', type: 'tel', multi: 'number' },
+    { key: 'email', label: 'Emails', type: 'email', multi: 'email' },
+    { key: 'website', label: 'Websites', type: 'text', multi: 'website' },
     { key: 'city', label: 'City' },
     { key: 'address', label: 'Address' },
     { key: 'callDate', label: 'Call Date', type: 'date' },
+    { key: 'visitDate', label: 'Party visit dates', type: 'date', multi: 'visit date' },
     { key: 'callTime', label: 'Call Time', type: 'time' },
     { key: 'duration', label: 'Duration (mins)', type: 'number' },
-    { key: 'machineInterest', label: 'Machine Interest' },
+    { key: 'machineInterest', label: 'Machines wanted', multi: 'machine' },
+    { key: 'visitedBy', label: 'Visited By' },
     { key: 'machineNumber', label: 'Machine Number' },
     { key: 'requirement', label: 'Requirement' },
     { key: 'callType', label: 'Call Type', options: ['Visited', 'Interested', 'Not Interested', 'Final Order', 'Diary Check'] },
@@ -92,7 +103,8 @@ const FORM_FIELDS = [
 const HEADER_ALIASES = {
     partyName: ['party name', 'party', 'company', 'company name', 'partyname'],
     nickname: ['nick name', 'nickname', 'nick', 'alias', 'short name', 'party nickname'],
-    contactPerson: ['contact person', 'contact', 'contact name', 'person'],
+    website: ['website', 'websites', 'web', 'site', 'url'],
+    contactPerson: ['contact person', 'contact', 'contact name', 'person', 'client name', 'client'],
     mobileNumber: ['mobile', 'mobile number', 'mobile no', 'phone', 'phone number', 'contact number'],
     whatsappNumber: ['whatsapp', 'whatsapp number', 'whatsapp no'],
     email: ['email', 'email id', 'e-mail', 'mail'],
@@ -100,9 +112,11 @@ const HEADER_ALIASES = {
     state: ['state'],
     address: ['address', 'full address', 'addr', 'location'],
     callDate: ['call date', 'date'],
+    visitDate: ['party visit date', 'visit date', 'visited on', 'visiting date', 'came on'],
     callTime: ['call time', 'time'],
     duration: ['duration (mins)', 'duration', 'duration mins', 'mins'],
-    machineInterest: ['machine interest', 'machine', 'interest', 'machine required', 'machine name'],
+    machineInterest: ['machine interest', 'machine', 'interest', 'machine required', 'machine name', 'machine wanted', 'machines wanted', 'machines'],
+    visitedBy: ['visited by', 'visitor', 'visit by'],
     requirement: ['requirement', 'requirements', 'client requirement', 'need', 'needs', 'enquiry', 'inquiry'],
     machineNumber: ['machine number', 'machine no', 'model', 'model number', 'model no', 'machine model'],
     callType: ['call type', 'type', 'visited', 'interested', 'not interested', 'final order', 'diary check', 'diary', 'status'],
@@ -155,6 +169,7 @@ function rowToCall(row) {
         const key = HEADER_LOOKUP.get(normHeader(header));
         if (!key || call[key]) continue;
         if (key === 'callDate') call[key] = cellToDate(value);
+        else if (key === 'visitDate') call[key] = value instanceof Date || typeof value === 'number' ? cellToDate(value) : joinList(splitList(value).map(toIsoDate));
         else if (key === 'callTime') call[key] = cellToTime(value);
         else if (key === 'duration') call[key] = String(value ?? '').replace(/[^\d]/g, '');
         else call[key] = cellToText(value);
@@ -179,7 +194,6 @@ export default function CallingDetails() {
     const [saving, setSaving] = useState(false);
     const [progress, setProgress] = useState(null); // { label, done, total } while importing / exporting
     const [notice, setNotice] = useState(null); // { type: 'success' | 'error', text, details? }
-    const [showPrint, setShowPrint] = useState(false);
     const [showShare, setShowShare] = useState(false);
 
     // Opened from the header search (?q=9876543210) or from a salesperson's page (?new=1&handledBy=Rahul).
@@ -226,17 +240,35 @@ export default function CallingDetails() {
     // A new search or filter starts again from page 1.
     const withPageReset = (setter) => (e) => { setter(e.target.value); setPage(1); };
 
-    const setField = (key) => (e) => setFormData((f) => ({ ...f, [key]: e.target.value }));
+    const setField = (key) => (e) => setFormData((f) => ({ ...f, [key]: Array.isArray(e) ? e : e.target.value }));
+    // Fills the empty fields from a visiting card and adds its numbers and emails.
+    const fromCard = (c) => {
+        setFormData((f) => ({
+            ...f,
+            partyName: f.partyName || c.company || c.name,
+            contactPerson: f.contactPerson || c.name,
+            mobileNumber: mergeList(f.mobileNumber, c.phones),
+            email: mergeList(f.email, c.emails),
+            website: mergeList(f.website, c.websites),
+            address: f.address || c.address,
+            city: f.city || c.city
+        }));
+        toast('Card read: check the filled details');
+    };
 
     const handleSave = async (e) => {
         e.preventDefault();
+        const badEmail = toList(formData.email).find((v) => v.trim() && !isEmail(v));
+        if (badEmail) return toast(`Not a valid email: ${badEmail}`, 'error');
+        // Several numbers / emails are saved comma separated.
+        const payload = { ...formData, mobileNumber: joinList(toList(formData.mobileNumber)), whatsappNumber: joinList(toList(formData.whatsappNumber)), email: joinList(toList(formData.email)), website: joinList(toList(formData.website)), machineInterest: joinList(toList(formData.machineInterest)), visitDate: joinList(toList(formData.visitDate)) };
         setSaving(true);
         try {
             if (editingId) {
-                await callsApi.update({ ...formData, id: editingId });
+                await callsApi.update({ ...payload, id: editingId });
                 setNotice({ type: 'success', text: 'Call updated.' });
             } else {
-                await callsApi.create(formData);
+                await callsApi.create(payload);
                 setNotice({ type: 'success', text: 'Call added.' });
             }
             setEditingId(null);
@@ -287,9 +319,19 @@ export default function CallingDetails() {
         try {
             const { read, utils, SSF } = await import('xlsx');
             parseDateCode = SSF.parse_date_code;
-            const workbook = read(await file.arrayBuffer(), { type: 'array' });
-            const worksheet = workbook.Sheets[workbook.SheetNames[0]];
-            const records = utils.sheet_to_json(worksheet, { defval: '' }).map(rowToCall);
+            let sheetRows;
+            if (/\.(vcf|vcard)$/i.test(file.name)) {
+                // Phone contacts: one call row per contact, under the same headings as the sheet.
+                const [, ...contacts] = parseVcf(await file.text());
+                sheetRows = contacts.map(([name, company, phones, emails, address, city, state, notes]) => ({
+                    'Party Name': company || name, 'Contact Person': company ? name : '', Mobile: phones, Email: emails, Address: address, City: city, State: state, Notes: notes
+                }));
+            } else {
+                const workbook = read(await file.arrayBuffer(), { type: 'array' });
+                const worksheet = workbook.Sheets[workbook.SheetNames.find((n) => utils.sheet_to_json(workbook.Sheets[n], { defval: '' }).length) || workbook.SheetNames[0]];
+                sheetRows = utils.sheet_to_json(worksheet, { defval: '' });
+            }
+            const records = sheetRows.map(rowToCall);
             if (!records.some((r) => r.partyName)) {
                 throw new Error('No rows with a "Party Name" found. Check that the first row of the sheet has the column headings.');
             }
@@ -320,6 +362,42 @@ export default function CallingDetails() {
         }
     };
 
+    // Every row matching the current search and filters (all pages), fetched from the server in chunks.
+    const loadAllRows = async (label) => {
+        const rows = [];
+        for (let p = 1; ; p += 1) {
+            const data = await callsApi.query({ ...filters, page: p, pageSize: EXPORT_CHUNK });
+            rows.push(...data.items);
+            setProgress({ label, done: rows.length, total: data.total });
+            if (rows.length >= data.total || data.items.length === 0) break;
+        }
+        return rows;
+    };
+
+    // Prints all matching rows, not only this page; the printout runs over as many paper pages as needed.
+    const handlePrint = async () => {
+        setNotice(null);
+        try {
+            const rows = await loadAllRows('Preparing print');
+            const cols = SHEET_COLUMNS.filter((c) => c.key !== 'callTime' && c.key !== 'duration');
+            const text = (call, col, i) => (col.key === 'sno' ? i + 1
+                : col.key === 'callDate' ? (call.callDate ? formatDate(call.callDate) : '')
+                : col.key === 'visitDate' ? splitList(call.visitDate).sort().map(formatDate).join(', ')
+                : call[col.key] ?? '');
+            printTableReport({
+                title: 'Calling Data',
+                subtitle: `${rows.length.toLocaleString('en-IN')} records.`,
+                headers: cols.map((c) => c.label),
+                rows: rows.map((call, i) => cols.map((col) => text(call, col, i))),
+                landscape: true
+            });
+        } catch (error) {
+            setNotice({ type: 'error', text: `Print failed: ${error.message}` });
+        } finally {
+            setProgress(null);
+        }
+    };
+
     // Exports every row matching the current search and filters, fetched from the server page by page.
     const handleExportExcel = async () => {
         setNotice(null);
@@ -335,7 +413,7 @@ export default function CallingDetails() {
             }
             const { utils, writeFile } = await import('xlsx');
             const sheet = rows.map((call, i) => Object.fromEntries(
-                SHEET_COLUMNS.map((col) => [col.label, col.key === 'sno' ? i + 1 : col.key === 'callDate' ? formatDate(call.callDate) : call[col.key] ?? ''])
+                SHEET_COLUMNS.map((col) => [col.label, col.key === 'sno' ? i + 1 : col.key === 'callDate' ? (call.callDate ? formatDate(call.callDate) : '') : col.key === 'visitDate' ? splitList(call.visitDate).map(formatDate).join(', ') : call[col.key] ?? ''])
             ));
             const workbook = utils.book_new();
             utils.book_append_sheet(workbook, utils.json_to_sheet(sheet), 'Calling Data');
@@ -423,7 +501,7 @@ export default function CallingDetails() {
                 <button className="btn" onClick={handleExportExcel} disabled={busy || result.total === 0} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <Download size={18} /> Export
                 </button>
-                <button className="btn" onClick={() => setShowPrint(true)} disabled={result.total === 0} style={{ display: 'flex', alignItems: 'center', gap: 8 }} title="Print calling sheet">
+                <button className="btn" onClick={handlePrint} disabled={busy || result.total === 0} style={{ display: 'flex', alignItems: 'center', gap: 8 }} title="Print calling sheet">
                     <Printer size={18} /> Print
                 </button>
                 <button className="btn" onClick={() => setShowShare(true)} disabled={result.total === 0} style={{ display: 'flex', alignItems: 'center', gap: 8 }} title="Share calling data">
@@ -445,7 +523,7 @@ export default function CallingDetails() {
                         Rows are saved straight into the database, so sheets with lakhs of rows are fine.
                     </p>
                     <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                        <input type="file" accept=".xlsx,.xls,.csv" onChange={handleImportExcel} disabled={busy} />
+                        <input type="file" accept={SPREADSHEET_ACCEPT} onChange={handleImportExcel} disabled={busy} />
                         <button className="btn" onClick={downloadTemplate}>Download Template</button>
                         <button className="btn" onClick={() => setShowImport(false)}>Close</button>
                     </div>
@@ -479,13 +557,16 @@ export default function CallingDetails() {
                 <div style={{ padding: 24, background: 'var(--surface-2)', borderRadius: 12, marginBottom: 24 }}>
                     <h2 style={{ fontSize: 18, marginBottom: 20 }}>{editingId ? 'Edit Call' : 'Log a New Call'}</h2>
                     <form onSubmit={handleSave}>
+                        {!editingId && <VisitingCardUpload onRead={fromCard} />}
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 16 }}>
                             {FORM_FIELDS.map((field) => (
                                 <div key={field.key}>
                                     <label htmlFor={`call-${field.key}`} style={{ display: 'block', marginBottom: 6, fontSize: 13, fontWeight: 600 }}>
                                         {field.label}{field.required && <span style={{ color: 'var(--danger)' }}> *</span>}
                                     </label>
-                                    {field.options ? (
+                                    {field.multi ? (
+                                        <MultiInput id={`call-${field.key}`} type={field.type} values={formData[field.key]} onChange={setField(field.key)} addLabel={field.multi} />
+                                    ) : field.options ? (
                                         <select id={`call-${field.key}`} className="input" value={formData[field.key]} onChange={setField(field.key)}>
                                             {field.options.map((o) => <option key={o}>{o}</option>)}
                                         </select>
@@ -594,13 +675,6 @@ export default function CallingDetails() {
                 </div>
             )}
 
-            <PrintCallingSheet
-                visible={showPrint}
-                onClose={() => setShowPrint(false)}
-                data={result.items}
-                firstRow={firstRow}
-                formatDate={formatDate}
-            />
 
             {showShare && (
                 <div style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', background: 'white', padding: 30, borderRadius: 12, boxShadow: '0 10px 40px rgba(0,0,0,0.3)', zIndex: 1001, maxWidth: '500px' }}>

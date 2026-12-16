@@ -21,7 +21,10 @@ export const visitsApi = createResourceApi('visits');
 export const websitesApi = createResourceApi('websites');
 // Visiting cards; scan() reads the details from the card photos (data URLs) -> { name, company, phones, ... }
 export const ourWebsitesApi = createResourceApi('our-websites');
-export const cardsApi = { ...createResourceApi('cards'), scan: (images) => http.post('/cards/scan', images) };
+export const cardsApi = {
+    ...createResourceApi('cards'),
+    scan: (images) => http.post('/cards/scan', images)
+};
 // Calling Data can hold very large sheets: search/filter/paging run on the server.
 export const callsApi = {
     ...createResourceApi('calls'),
@@ -97,5 +100,7 @@ export const importedDataApi = {
     },
     // options: { offset } for part of a big sheet, { append: true } to add rows to an existing sheet
     import: (sheetName, rows, options = {}) => http.post('/import-data/import', { sheetName, rows, ...options }),
-    deleteSheet: (sheetName) => http.delete(`/import-data/sheet/${encodeURIComponent(sheetName)}`)
+    deleteSheet: (sheetName) => http.delete(`/import-data/sheet/${encodeURIComponent(sheetName)}`),
+    // Change one column in many rows: { column, mode: 'set'|'replace', find, value, ids? | q/sheetName/filters, dryRun }
+    bulkUpdate: (body) => http.post('/import-data/bulk-update', body)
 };

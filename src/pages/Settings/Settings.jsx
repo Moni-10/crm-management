@@ -7,7 +7,11 @@ import { useAuth } from '../../context/AuthContext';
 import { useCompany } from '../../context/CompanyContext';
 import { useTheme } from '../../context/ThemeContext';
 import { logoFileToDataUrl } from '../../utils/image';
-import { showToast } from '../../utils/helpers';
+import { joinList, showToast } from '../../utils/helpers';
+import { MultiInput, toList } from '../../components/contact/ContactInputs';
+
+// Company emails are saved comma separated, phone numbers one per line (as printed on the letterhead).
+const tidyCompany = (f) => ({ ...f, email: joinList(toList(f.email)), phones: toList(f.phones).map((p) => p.trim()).filter(Boolean).join('\n') });
 import RolesTab from './RolesTab';
 
 const TABS = [
@@ -144,7 +148,7 @@ function CompanyTab() {
     const [form, setForm] = useState({ ...company });
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
-    const set = (key) => (event) => setForm((f) => ({ ...f, [key]: event.target.value }));
+    const set = (key) => (event) => setForm((f) => ({ ...f, [key]: Array.isArray(event) ? event : event.target.value }));
 
     const chooseLogo = async (event) => {
         const file = event.target.files?.[0];
@@ -166,7 +170,7 @@ function CompanyTab() {
         setError('');
         setBusy(true);
         try {
-            await save(form);
+            await save(tidyCompany(form));
             showToast('Company details saved');
         } catch (err) {
             showToast(err.message || 'Could not save', 'error');
@@ -175,7 +179,7 @@ function CompanyTab() {
         }
     };
 
-    const changed = JSON.stringify(form) !== JSON.stringify(company);
+    const changed = JSON.stringify(tidyCompany(form)) !== JSON.stringify(tidyCompany(company));
 
     return (
         <SettingsCard
@@ -215,10 +219,10 @@ function CompanyTab() {
             <section className="form-section">
                 <h4>Contact</h4>
                 <div className="form-grid">
-                    <Field label="Email" htmlFor="co-email"><input id="co-email" className="input" type="email" value={form.email} onChange={set('email')} /></Field>
+                    <Field label="Emails" htmlFor="co-email"><MultiInput id="co-email" type="email" values={form.email} onChange={set('email')} addLabel="email" /></Field>
                     <Field label="Website" htmlFor="co-web"><input id="co-web" className="input" value={form.website} onChange={set('website')} /></Field>
                     <Field label="Address" hint="One line per row." htmlFor="co-addr"><textarea id="co-addr" className="textarea" value={form.address} onChange={set('address')} /></Field>
-                    <Field label="Phone numbers" hint="One line per row." htmlFor="co-phones"><textarea id="co-phones" className="textarea" value={form.phones} onChange={set('phones')} /></Field>
+                    <Field label="Phone numbers" htmlFor="co-phones"><MultiInput id="co-phones" type="tel" values={form.phones} onChange={set('phones')} addLabel="number" /></Field>
                 </div>
             </section>
 

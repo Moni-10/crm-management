@@ -505,3 +505,4 @@ export async function readCardFree(front, back) {
     if (!text.trim()) throw new Error('No text was found on this card: try a clearer, straight photo');
     return cardLines(text);
 }
+

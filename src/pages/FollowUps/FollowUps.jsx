@@ -7,7 +7,7 @@ import { Badge, EmptyState, ErrorState, Loading, PageHeader } from '../../compon
 import { optional } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useLoad } from '../../hooks/useLoad';
-import { formatDate, showToast, todayIso, whatsappUrl } from '../../utils/helpers';
+import { formatDate, showToast, splitList, todayIso, whatsappUrl } from '../../utils/helpers';
 import { canCreate, canEdit } from '../../utils/roleCheck';
 
 const SECTIONS = [
@@ -95,7 +95,7 @@ export default function FollowUps() {
                                                 </div>
                                                 <div className="row-actions">
                                                     {item.party && <a className="icon-btn" href={`tel:${item.party.primaryMobile}`} aria-label={`Call ${item.party.companyName}`}><Phone /></a>}
-                                                    {item.party && <a className="icon-btn" href={whatsappUrl(item.party.whatsappNumber || item.party.primaryMobile)} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${item.party.companyName}`}><MessageCircle /></a>}
+                                                    {item.party && <a className="icon-btn" href={whatsappUrl(splitList(item.party.whatsappNumber)[0] || item.party.primaryMobile)} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${item.party.companyName}`}><MessageCircle /></a>}
                                                     {item.kind === 'event' && canEdit(user, 'events', item.source) && <button type="button" className="icon-btn" onClick={() => setModal({ event: item.source })} aria-label="Edit"><Pencil /></button>}
                                                     {canEdit(user, item.kind === 'event' ? 'events' : 'parties', item.source) && <button type="button" className="btn btn-sm" onClick={() => markDone(item)}><Check /> Done</button>}
                                                 </div>

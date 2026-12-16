@@ -8,8 +8,11 @@ const MENU_WIDTH = 300;
  * Popover for one column: a condition (op + value) and a checkbox list of the
  * column's unique values, like Excel's filter dropdown.
  *   loadValues - async (column, search) => { values: [{ value, count }], truncated }; must be memoised
+ *   replaceValues - optional; when given, the ticked values can be changed to a new value in one go:
+ *                   async (values, newValue, { dryRun }) => { changed }
+ *   onReplaced - called after the values were changed
  */
-export function ColumnFilterMenu({ column, title, anchorRect, filter, loadValues, onApply, onClose }) {
+export function ColumnFilterMenu({ column, title, anchorRect, filter, loadValues, onApply, onClose, replaceValues, onReplaced }) {
     const menuRef = useRef(null);
     const [op, setOp] = useState(filter?.op || 'contains');
     const [value, setValue] = useState(filter?.value || '');
@@ -21,6 +24,9 @@ export function ColumnFilterMenu({ column, title, anchorRect, filter, loadValues
         ? { allExcept: false, values: new Set(filter.values) }
         : { allExcept: true, values: new Set(filter?.excluded) });
     const [pos, setPos] = useState({ top: anchorRect.bottom + 4, left: anchorRect.left });
+    const [newValue, setNewValue] = useState('');
+    const [renaming, setRenaming] = useState(false);
+    const [renameMsg, setRenameMsg] = useState('');
 
     // Keep the menu on screen.
     useLayoutEffect(() => {
@@ -49,20 +55,18 @@ export function ColumnFilterMenu({ column, title, anchorRect, filter, loadValues
         return () => { cancelled = true; clearTimeout(t); };
     }, [column, listSearch, loadValues]);
 
-    // Close on outside click, Escape, resize or page scroll.
+    // Close on outside click, Escape or resize. Not on scroll: scrolling the value list to its end
+    // used to scroll the page too and close the menu.
     useEffect(() => {
         const onDown = (e) => { if (!menuRef.current?.contains(e.target)) onClose(); };
         const onKey = (e) => { if (e.key === 'Escape') onClose(); };
-        const onScroll = (e) => { if (!menuRef.current?.contains(e.target)) onClose(); };
         document.addEventListener('mousedown', onDown);
         document.addEventListener('keydown', onKey);
         window.addEventListener('resize', onClose);
-        window.addEventListener('scroll', onScroll, true);
         return () => {
             document.removeEventListener('mousedown', onDown);
             document.removeEventListener('keydown', onKey);
             window.removeEventListener('resize', onClose);
-            window.removeEventListener('scroll', onScroll, true);
         };
     }, [onClose]);
 
@@ -97,6 +101,33 @@ export function ColumnFilterMenu({ column, title, anchorRect, filter, loadValues
 
     const nothingTicked = listSearch.trim() ? !visible.some(isChecked) : !ticks.allExcept && ticks.values.size === 0;
 
+    // Values picked for "Change ticked values to": null while everything is ticked (Select all).
+    const picked = listSearch.trim() ? visible.filter(isChecked) : ticks.allExcept ? null : [...ticks.values];
+
+    const renameTicked = async () => {
+        if (!picked || picked.length === 0) {
+            setRenameMsg('First untick (Select all), then tick the values to change.');
+            return;
+        }
+        setRenaming(true);
+        setRenameMsg('');
+        try {
+            const { changed } = await replaceValues(picked, newValue, { dryRun: true });
+            if (changed === 0) {
+                setRenameMsg('Nothing to change.');
+                return;
+            }
+            const names = picked.slice(0, 3).map((v) => (v === '' ? '(Blanks)' : `"${v}"`)).join(', ') + (picked.length > 3 ? ` and ${picked.length - 3} more` : '');
+            if (!window.confirm(`Change ${names} to "${newValue || '(blank)'}" in ${changed.toLocaleString('en-IN')} cells? This cannot be undone.`)) return;
+            await replaceValues(picked, newValue, { dryRun: false });
+            onReplaced?.();
+        } catch (error) {
+            setRenameMsg(error.message);
+        } finally {
+            setRenaming(false);
+        }
+    };
+
     return (
         <div
             ref={menuRef}
@@ -104,6 +135,7 @@ export function ColumnFilterMenu({ column, title, anchorRect, filter, loadValues
             aria-label={`Filter ${title.trim()}`}
             style={{
                 position: 'fixed', top: pos.top, left: pos.left, width: MENU_WIDTH, zIndex: 1100,
+                maxHeight: 'calc(100vh - 16px)', overflowY: 'auto', overscrollBehavior: 'contain',
                 background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10,
                 boxShadow: '0 12px 40px rgba(0,0,0,0.18)', padding: 12, display: 'flex', flexDirection: 'column', gap: 10,
                 fontSize: 13, textAlign: 'left', fontWeight: 400, textTransform: 'none', letterSpacing: 0
@@ -150,7 +182,7 @@ export function ColumnFilterMenu({ column, title, anchorRect, filter, loadValues
                         style={{ paddingLeft: 30 }}
                     />
                 </div>
-                <div style={{ border: '1px solid var(--border)', borderRadius: 8, maxHeight: 200, overflowY: 'auto', padding: '4px 0' }}>
+                <div style={{ border: '1px solid var(--border)', borderRadius: 8, maxHeight: 200, overflowY: 'auto', overscrollBehavior: 'contain', padding: '4px 0' }}>
                     {listLoading && list.values.length === 0 ? (
                         <div style={{ padding: '8px 10px', color: 'var(--text-3)' }}>Loading…</div>
                     ) : list.values.length === 0 ? (
@@ -177,6 +209,27 @@ export function ColumnFilterMenu({ column, title, anchorRect, filter, loadValues
                     <span style={{ fontSize: 11, color: 'var(--text-3)' }}>Showing first 500 values. Search to narrow the list.</span>
                 )}
             </div>
+
+            {replaceValues && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
+                    <span style={{ fontSize: 12, color: 'var(--text-2)', fontWeight: 600 }}>
+                        Change ticked values to{picked?.length ? ` (${picked.length} ticked)` : ''}
+                    </span>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                        <input
+                            className="input"
+                            value={newValue}
+                            onChange={(e) => { setNewValue(e.target.value); setRenameMsg(''); }}
+                            onKeyDown={(e) => { if (e.key === 'Enter') renameTicked(); }}
+                            placeholder="New value"
+                            aria-label="New value for the ticked values"
+                            style={{ flex: 1, minWidth: 0 }}
+                        />
+                        <button type="button" className="btn" onClick={renameTicked} disabled={renaming}>{renaming ? 'Saving…' : 'Change'}</button>
+                    </div>
+                    {renameMsg && <span role="status" style={{ fontSize: 12, color: 'var(--danger, #c0392b)' }}>{renameMsg}</span>}
+                </div>
+            )}
 
             <div style={{ display: 'flex', gap: 8 }}>
                 <button type="button" className="btn" style={{ flex: 1 }} onClick={() => onApply(null)}>Clear</button>

@@ -142,13 +142,13 @@ body { font-family: Arial, Helvetica, sans-serif; color: #000; -webkit-print-col
 .lh .title { left: 0; right: 0; top: 30mm; text-align: center; font-size: 25pt; font-weight: 700; letter-spacing: 0.3mm; }
 .lh .dots { flex: 1; border-bottom: 1px dotted #000; margin: 0 1mm 1mm; }
 .lh .refline { left: 109mm; width: 90mm; display: flex; align-items: flex-end; font-weight: 700; }
-.lh .frame { left: 10mm; top: 98mm; width: 190mm; height: 160mm; border: 0.35mm solid #000; }
-.lh .vline { top: 98mm; height: 160mm; border-left: 0.35mm solid #000; }
-.lh .hline { left: 10mm; top: 108mm; width: 190mm; border-top: 0.35mm solid #000; }
+.lh .frame { left: 14mm; top: 106mm; width: 180mm; height: 152mm; border: 0.35mm solid #000; }
+.lh .vline { top: 106mm; height: 152mm; border-left: 0.35mm solid #000; }
+.lh .hline { left: 14mm; top: 115mm; width: 180mm; border-top: 0.35mm solid #000; }
 
 /* ---------- data we print ---------- */
 .dt { font-size: var(--fs); line-height: 1.35; transform: translate(var(--ox), var(--oy)); }
-.dt .row { display: grid; grid-template-columns: 17mm 124mm 28mm 13mm; }
+.dt .row { display: grid; grid-template-columns: 13mm 130mm 30mm 7mm; }
 .dt .c-no { text-align: center; }
 .dt .c-part { padding: 0 3mm; }
 .dt .c-rs { text-align: right; padding-right: 2mm; }
@@ -199,26 +199,25 @@ const letterhead = (company) => `
     <div class="abs title red serif" style="font-size:${titleSize(company.name)}pt">${escapeHtml(company.name.toUpperCase())}</div>
 
     <div class="abs red b" style="left:11mm; top:46mm; font-size:7.5pt; line-height:1.4">${taglineHtml(company.tagline)}</div>
-    <div class="abs b" style="left:113mm; top:46.5mm; font-size:7pt; line-height:1.45">${officeBlock(company)}</div>
+    <div class="abs b" style="left:113mm; bottom:230.5mm; font-size:6.8pt; line-height:1.3">${officeBlock(company)}</div>
 
-    <div class="abs" style="left:9mm; top:53mm; width:92mm; height:31mm; border:0.35mm solid #000"></div>
+    <div class="abs" style="left:12.5mm; top:55.5mm; width:85.5mm; height:35mm; border:0.35mm solid #000"></div>
 
-    <div class="abs refline" style="top:77mm"><span>Our Ref</span><span class="dots"></span><span>Dated</span><span class="dots"></span></div>
-    <div class="abs refline" style="top:83.5mm"><span>Your Ref</span><span class="dots"></span><span>Dated</span><span class="dots"></span></div>
+    <div class="abs refline" style="top:68.5mm"><span>Our Ref</span><span class="dots"></span><span>Dated</span><span class="dots"></span></div>
+    <div class="abs refline" style="top:83mm"><span>Your Ref</span><span class="dots"></span><span>Dated</span><span class="dots"></span></div>
 
-    <div class="abs" style="left:10mm; top:87.2mm; width:190mm; font-size:7.5pt; line-height:1.2"><b>Dear Sir/s,</b><div style="text-indent:15mm">In compliance with your above referred enquiry, we have pleasure in quoting the following prices which we trust will enable you to favour us with your valued order:</div></div>
+    <div class="abs" style="left:10mm; top:92mm; width:190mm; font-size:7.5pt; line-height:1.2"><b>Dear Sir/s,</b><div style="text-indent:15mm">In compliance with your above referred enquiry, we have pleasure in quoting the following prices which we trust will enable you to favour us with your valued order:</div></div>
 
     <div class="abs frame"></div>
     <div class="abs hline"></div>
     <div class="abs vline" style="left:27mm"></div>
-    <div class="abs vline" style="left:151mm"></div>
-    <div class="abs vline" style="left:179mm"></div>
-    <div class="abs vline" style="left:192mm"></div>
-    <div class="abs b" style="left:10mm; width:17mm; top:101.5mm; text-align:center; font-size:8pt">No.</div>
-    <div class="abs b" style="left:27mm; width:124mm; top:101.5mm; text-align:center; font-size:8pt; letter-spacing:0.9mm">PARTICULARS</div>
-    <div class="abs b" style="left:151mm; width:41mm; top:98.8mm; text-align:center; font-size:7.5pt">AMOUNT</div>
-    <div class="abs b" style="left:152mm; top:103.5mm; font-size:7.5pt">Rs.</div>
-    <div class="abs b" style="left:180mm; top:103.5mm; font-size:7.5pt">P.</div>
+    <div class="abs vline" style="left:157mm"></div>
+    <div class="abs vline" style="left:187mm"></div>
+    <div class="abs b" style="left:14mm; width:13mm; top:109.5mm; text-align:center; font-size:8pt">No.</div>
+    <div class="abs b" style="left:27mm; width:130mm; top:109.5mm; text-align:center; font-size:8pt; letter-spacing:0.9mm">PARTICULARS</div>
+    <div class="abs b" style="left:157mm; width:37mm; top:107mm; text-align:center; font-size:7.5pt">AMOUNT</div>
+    <div class="abs b" style="left:158mm; top:111.3mm; font-size:7.5pt">Rs.</div>
+    <div class="abs b" style="left:188mm; top:111.3mm; font-size:7.5pt">P.</div>
 
     <div class="abs" style="left:30mm; width:118mm; top:249mm; font-size:8.5pt; line-height:1.35"><b>NOTE :</b> GST, Loading, Insurance, Packing, Transportation,<br><span style="margin-left:12mm">Installation Charges will be extra.</span></div>
 
@@ -257,15 +256,15 @@ export function buildSheetHtml(data, calibration = DEFAULT_CALIBRATION, { printO
 <div class="sheet">
     ${letterhead(company)}
     <div class="dt" style="--fs:${fontSize}pt; --ox:${calibration.offsetX}mm; --oy:${calibration.offsetY}mm">
-        <div class="abs" style="left:11mm; top:55mm; width:88mm; height:28mm; overflow:hidden">${customerLines}</div>
-        <div class="abs b" style="left:123mm; top:75.6mm; width:40mm">${escapeHtml(data.quotationNumber || '')}</div>
-        <div class="abs b" style="left:175mm; top:75.6mm; width:24mm">${formatDate(data.quotationDate)}</div>
+        <div class="abs" style="left:15mm; top:58mm; width:81mm; height:31mm; overflow:hidden">${customerLines}</div>
+        <div class="abs b" style="left:124mm; top:68.3mm; width:40mm">${escapeHtml(data.quotationNumber || '')}</div>
+        <div class="abs b" style="left:172mm; top:68.3mm; width:24mm">${formatDate(data.quotationDate)}</div>
 
-        <div class="abs" style="left:10mm; top:110mm; width:190mm; height:${totalsTop - 112}mm; overflow:hidden">
+        <div class="abs" style="left:14mm; top:117mm; width:180mm; height:${totalsTop - 119}mm; overflow:hidden">
             ${itemRows(items)}
             ${termsRows(data)}
         </div>
-        <div class="abs" style="left:10mm; top:${totalsTop}mm; width:190mm">
+        <div class="abs" style="left:14mm; top:${totalsTop}mm; width:180mm">
             ${totalsRows(data)}
         </div>
     </div>

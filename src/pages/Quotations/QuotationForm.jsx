@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { ArrowLeft, Plus, Printer, Trash2 } from 'lucide-react';
 import { Field, PageHeader, SearchSelect } from '../../components/ui';
 import { quotationTotals } from '../../components/quotation/quotationSheet';
-import { formatCurrency } from '../../utils/helpers';
+import { formatCurrency, joinList } from '../../utils/helpers';
+import { MultiInput, toList } from '../../components/contact/ContactInputs';
 import ShareMenu from './ShareMenu';
 
 export const QUOTATION_STATUSES = ['Draft', 'Sent', 'Approved', 'Rejected', 'Expired'];
@@ -26,7 +27,7 @@ export default function QuotationForm({ initial, parties, editing, onSave, onCan
     // The saved total is always the final payable amount (after discount and GST).
     const withTotal = (next) => ({ ...next, totalAmount: quotationTotals(next).grand });
 
-    const set = (key) => (event) => setForm((f) => withTotal({ ...f, [key]: event.target.value }));
+    const set = (key) => (event) => setForm((f) => withTotal({ ...f, [key]: Array.isArray(event) ? event : event.target.value }));
 
     const selectParty = (partyId) => {
         const party = parties.find((p) => p.id === partyId);
@@ -65,7 +66,8 @@ export default function QuotationForm({ initial, parties, editing, onSave, onCan
         if (!validate()) return;
         setBusy(true);
         try {
-            await onSave({ ...form, machineDetails: form.machineDetails.filter((m) => m.machineName.trim()) });
+            // Several numbers are saved comma separated.
+            await onSave({ ...form, mobile: joinList(toList(form.mobile)), machineDetails: form.machineDetails.filter((m) => m.machineName.trim()) });
         } finally {
             setBusy(false);
         }
@@ -114,7 +116,7 @@ export default function QuotationForm({ initial, parties, editing, onSave, onCan
                         </Field>
                         <Field label="Company name" required error={errors.companyName} htmlFor="q-company"><input id="q-company" className="input" value={form.companyName} onChange={set('companyName')} /></Field>
                         <Field label="Contact person" htmlFor="q-contact"><input id="q-contact" className="input" value={form.partyName} onChange={set('partyName')} /></Field>
-                        <Field label="Mobile" htmlFor="q-mobile"><input id="q-mobile" className="input" type="tel" value={form.mobile} onChange={set('mobile')} /></Field>
+                        <Field label="Mobile numbers" htmlFor="q-mobile"><MultiInput id="q-mobile" type="tel" values={form.mobile} onChange={set('mobile')} addLabel="number" /></Field>
                         <Field label="Salesperson" htmlFor="q-sp"><input id="q-sp" className="input" value={form.salespersonName} onChange={set('salespersonName')} /></Field>
                         <Field label="Address" className="span-2" htmlFor="q-address"><textarea id="q-address" className="textarea" style={{ minHeight: 64 }} value={form.address} onChange={set('address')} /></Field>
                     </div>

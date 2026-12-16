@@ -6,22 +6,20 @@ import BulkUploadModal from '../../components/bulk/BulkUploadModal';
 import ExportButton from '../../components/bulk/ExportButton';
 import { distinctValues, filterRows } from '../../components/filters/columnFilters';
 import { FilterChips, FilterHead } from '../../components/filters/FilterHead';
+import { FindReplaceButton } from '../../components/filters/FindReplace';
+import { valueReplacer } from '../../components/filters/valueReplacer';
 import { useColumnFilters } from '../../components/filters/useColumnFilters';
 import { EmptyState, ErrorState, Field, Loading, Modal, PageHeader, useConfirm } from '../../components/ui';
 import { VISIT_COLUMNS } from '../../config/columns';
 import { useAuth } from '../../context/AuthContext';
 import { useLoad } from '../../hooks/useLoad';
-import { digitsOnly, formatDate, showToast, todayIso, whatsappUrl } from '../../utils/helpers';
+import { digitsOnly, formatDate, joinList, showToast, splitList, todayIso } from '../../utils/helpers';
+import { ContactLinks, MultiInput, VisitingCardUpload, isEmail, mergeList, toList } from '../../components/contact/ContactInputs';
 import { logoFileToDataUrl } from '../../utils/image';
 import { mapsLink } from '../../utils/maps';
 import { printTableReport } from '../../utils/printHtml';
 import { csvBlob, downloadCsv } from '../../utils/spreadsheet';
 import { canBulkUpload, canCreate, canDelete, canEdit } from '../../utils/roleCheck';
-
-const nowTime = () => {
-    const now = new Date();
-    return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-};
 
 // 14:05 -> 2:05 pm
 const formatTime = (value) => {
@@ -33,7 +31,7 @@ const formatTime = (value) => {
 // The location can be an address, coordinates or a pasted maps link.
 const locationLink = (location) => mapsLink(/^https?:\/\//i.test(location) ? { mapsUrl: location } : { fullAddress: location });
 
-const emptyForm = () => ({ name: '', date: todayIso(), time: nowTime(), mobile: '', whatsapp: '', email: '', location: '', photo: '' });
+const emptyForm = () => ({ name: '', date: todayIso(), time: '', mobile: '', whatsapp: '', email: '', location: '', photo: '' });
 
 function VisitForm({ visit, onClose, onSaved }) {
     const editing = Boolean(visit);
@@ -41,7 +39,19 @@ function VisitForm({ visit, onClose, onSaved }) {
     const [errors, setErrors] = useState({});
     const [busy, setBusy] = useState(false);
     const [locating, setLocating] = useState(false);
-    const set = (key) => (event) => setForm((f) => ({ ...f, [key]: event.target.value }));
+    const set = (key) => (event) => setForm((f) => ({ ...f, [key]: Array.isArray(event) ? event : event.target.value }));
+    // Fills the empty fields from a visiting card and adds its numbers and emails.
+    const fromCard = (c) => {
+        setForm((f) => ({
+            ...f,
+            name: f.name || c.company || c.name,
+            mobile: mergeList(f.mobile, c.phones),
+            email: mergeList(f.email, c.emails),
+            location: f.location || [c.address, c.city, c.state].filter(Boolean).join(', ')
+        }));
+        setErrors({});
+        showToast('Card read: check the filled details');
+    };
 
     // Phone photos are large, so they are shrunk before saving.
     const choosePhoto = async (event) => {
@@ -77,15 +87,21 @@ function VisitForm({ visit, onClose, onSaved }) {
         const next = {};
         if (!form.name.trim()) next.name = 'Enter the name';
         if (!form.date) next.date = 'Choose the visit date';
-        if (digitsOnly(form.mobile).length < 10) next.mobile = 'Enter a valid number';
-        if (form.whatsapp.trim() && digitsOnly(form.whatsapp).length < 10) next.whatsapp = 'Enter a valid WhatsApp number';
+        const mobiles = toList(form.mobile).filter((v) => v.trim());
+        const whatsapps = toList(form.whatsapp).filter((v) => v.trim());
+        if (mobiles.length === 0 || mobiles.some((v) => digitsOnly(v).length < 10)) next.mobile = 'Enter a valid number';
+        if (whatsapps.some((v) => digitsOnly(v).length < 10)) next.whatsapp = 'Enter a valid WhatsApp number';
+        const badEmail = toList(form.email).find((v) => v.trim() && !isEmail(v));
+        if (badEmail) next.email = `Not a valid email: ${badEmail}`;
         setErrors(next);
         if (Object.keys(next).length) return;
 
         setBusy(true);
         try {
-            if (editing) await visitsApi.update(form);
-            else await visitsApi.create(form);
+            // Several numbers / emails are saved comma separated.
+            const payload = { ...form, mobile: joinList(toList(form.mobile)), whatsapp: joinList(toList(form.whatsapp)), email: joinList(toList(form.email)) };
+            if (editing) await visitsApi.update(payload);
+            else await visitsApi.create(payload);
             showToast(editing ? 'Visit updated' : 'Visit added');
             onSaved();
         } catch (err) {
@@ -108,6 +124,7 @@ function VisitForm({ visit, onClose, onSaved }) {
                 </>
             )}
         >
+            {!editing && <VisitingCardUpload onRead={fromCard} />}
             <div className="form-grid">
                 <div className="field span-2">
                     <span className="field-label">Photo</span>
@@ -126,10 +143,9 @@ function VisitForm({ visit, onClose, onSaved }) {
                 </div>
                 <Field label="Name" required error={errors.name} htmlFor="pv-name" className="span-2"><input id="pv-name" className="input" maxLength={200} value={form.name} onChange={set('name')} /></Field>
                 <Field label="Date" required error={errors.date} htmlFor="pv-date"><input id="pv-date" className="input" type="date" value={form.date} onChange={set('date')} /></Field>
-                <Field label="Time" htmlFor="pv-time"><input id="pv-time" className="input" type="time" value={form.time} onChange={set('time')} /></Field>
-                <Field label="Number" required error={errors.mobile} htmlFor="pv-mobile"><input id="pv-mobile" className="input" type="tel" maxLength={20} value={form.mobile} onChange={set('mobile')} /></Field>
-                <Field label="WhatsApp number" error={errors.whatsapp} htmlFor="pv-whatsapp"><input id="pv-whatsapp" className="input" type="tel" maxLength={20} value={form.whatsapp} onChange={set('whatsapp')} /></Field>
-                <Field label="Email" htmlFor="pv-email" className="span-2"><input id="pv-email" className="input" type="email" maxLength={150} value={form.email} onChange={set('email')} /></Field>
+                <Field label="Numbers" required error={errors.mobile} htmlFor="pv-mobile"><MultiInput id="pv-mobile" type="tel" maxLength={20} values={form.mobile} onChange={set('mobile')} addLabel="number" /></Field>
+                <Field label="WhatsApp numbers" error={errors.whatsapp} htmlFor="pv-whatsapp"><MultiInput id="pv-whatsapp" type="tel" maxLength={20} values={form.whatsapp} onChange={set('whatsapp')} addLabel="number" /></Field>
+                <Field label="Emails" error={errors.email} htmlFor="pv-email" className="span-2"><MultiInput id="pv-email" type="email" maxLength={150} values={form.email} onChange={set('email')} addLabel="email" /></Field>
                 <Field label="Location" htmlFor="pv-location" className="span-2">
                     <input id="pv-location" className="input" maxLength={500} value={form.location} onChange={set('location')} placeholder="Address or Google Maps link" />
                     <div>
@@ -152,10 +168,10 @@ function PartyHistory({ visit, visits, onPhoto, onClose }) {
                         <dl>
                             <dt>S.No</dt><dd>{v.sno}</dd>
                             <dt>Name</dt><dd>{v.name}</dd>
-                            <dt>Date</dt><dd><b>{formatDate(v.date)}</b>{v.timeText && `, ${v.timeText}`}</dd>
-                            <dt>Number</dt><dd><a href={`tel:${v.mobile}`}>{v.mobile}</a></dd>
-                            <dt>WhatsApp</dt><dd>{v.whatsapp ? <a href={whatsappUrl(v.whatsapp)} target="_blank" rel="noreferrer">{v.whatsapp}</a> : '-'}</dd>
-                            <dt>Email</dt><dd>{v.email ? <a href={`mailto:${v.email}`}>{v.email}</a> : '-'}</dd>
+                            <dt>Date</dt><dd><b>{formatDate(v.date)}</b></dd>
+                            <dt>Number</dt><dd><ContactLinks value={v.mobile} /></dd>
+                            <dt>WhatsApp</dt><dd><ContactLinks value={v.whatsapp} kind="wa" /></dd>
+                            <dt>Email</dt><dd><ContactLinks value={v.email} kind="mail" /></dd>
                             <dt>Location</dt><dd>{v.location ? <a href={locationLink(v.location)} target="_blank" rel="noreferrer">{v.location}</a> : '-'}</dd>
                         </dl>
                     </div>
@@ -168,7 +184,6 @@ function PartyHistory({ visit, visits, onPhoto, onClose }) {
 const TABLE_COLUMNS = [
     { key: 'sno', label: 'S.No', minWidth: 85 },
     { key: 'dateText', label: 'Date', minWidth: 125 },
-    { key: 'timeText', label: 'Time', minWidth: 100 },
     { key: 'name', label: 'Name', minWidth: 130 },
     { key: 'mobile', label: 'Number', minWidth: 130 },
     { key: 'whatsapp', label: 'WhatsApp', minWidth: 130 },
@@ -176,6 +191,8 @@ const TABLE_COLUMNS = [
     { key: 'location', label: 'Location', minWidth: 140 }
 ];
 const labelOf = (key) => TABLE_COLUMNS.find((c) => c.key === key)?.label || key;
+// Columns Find & Replace may change (the date is picked with a calendar, so it is left out).
+const REPLACE_COLUMNS = TABLE_COLUMNS.filter((c) => !['sno', 'dateText'].includes(c.key));
 
 const EXPORT_COLUMNS = [{ key: 'sno', label: 'S.No', type: 'number' }, ...VISIT_COLUMNS];
 const PAGE_SIZES = [50, 100, 250, 500];
@@ -228,7 +245,7 @@ export default function PartyVisits() {
     const loadValues = useCallback(async (column, search) => distinctValues(filterRows(searched, filters, column), column, search), [searched, filters]);
 
     const historyVisits = useMemo(() => (history
-        ? visits.filter((v) => sameName(v.name, history.name) || (lastDigits(history.mobile) && lastDigits(v.mobile) === lastDigits(history.mobile)))
+        ? visits.filter((v) => sameName(v.name, history.name) || (lastDigits(splitList(history.mobile)[0]) && lastDigits(splitList(v.mobile)[0]) === lastDigits(splitList(history.mobile)[0])))
         : []), [visits, history]);
 
     // Only the table is paged: download, export, print and share use every visible row.
@@ -304,6 +321,7 @@ export default function PartyVisits() {
                 {canBulkUpload(user, 'visits') && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Import Excel</button>}
                 {addButton}
                 <button type="button" className="btn" onClick={() => downloadCsv(csvName, headers, toRows())} disabled={nothingShown}><Download /> Download CSV</button>
+                <FindReplaceButton rows={visible} columns={REPLACE_COLUMNS} canEdit={(v) => canEdit(user, 'visits', v)} save={(v, patch) => visitsApi.update({ id: v.id, ...patch })} onDone={reload} />
                 <ExportButton filename="party-visits" count={visible.length} getSheets={() => [{ name: 'Party Visits', columns: EXPORT_COLUMNS, records: visible }]} />
                 <button type="button" className="btn" onClick={print} disabled={nothingShown}><Printer /> Print</button>
                 <button type="button" className="btn" onClick={share} disabled={nothingShown}><Share2 /> Share</button>
@@ -333,6 +351,7 @@ export default function PartyVisits() {
                         <table className="table stack compact">
                             <FilterHead
                                 columns={tableColumns}
+                                replacer={valueReplacer({ rowsFor: (column) => filterRows(searched, filters, column), columns: REPLACE_COLUMNS, canEdit: (v) => canEdit(user, 'visits', v), save: (v, patch) => visitsApi.update({ id: v.id, ...patch }), onDone: reload })}
                                 filter={columnFilter}
                                 loadValues={loadValues}
                                 after={[<th key="photo">Photo</th>, <th key="actions" className="actions">Actions</th>]}
@@ -349,11 +368,10 @@ export default function PartyVisits() {
                                     <tr key={v.id}>
                                         <td data-label="S.No">{v.sno}</td>
                                         <td data-label="Date" style={{ whiteSpace: 'nowrap' }}>{v.dateText}</td>
-                                        <td data-label="Time" style={{ whiteSpace: 'nowrap' }}>{v.timeText || '-'}</td>
                                         <td data-label="Name">{v.name}</td>
-                                        <td data-label="Number"><a href={`tel:${v.mobile}`}>{v.mobile}</a></td>
-                                        <td data-label="WhatsApp">{v.whatsapp ? <a href={whatsappUrl(v.whatsapp)} target="_blank" rel="noreferrer">{v.whatsapp}</a> : '-'}</td>
-                                        <td data-label="Email" style={{ overflowWrap: 'anywhere' }}>{v.email ? <a href={`mailto:${v.email}`}>{v.email}</a> : '-'}</td>
+                                        <td data-label="Number"><ContactLinks value={v.mobile} /></td>
+                                        <td data-label="WhatsApp"><ContactLinks value={v.whatsapp} kind="wa" /></td>
+                                        <td data-label="Email" style={{ overflowWrap: 'anywhere' }}><ContactLinks value={v.email} kind="mail" /></td>
                                         <td data-label="Location" style={{ overflowWrap: 'anywhere' }}>{v.location ? <a href={locationLink(v.location)} target="_blank" rel="noreferrer">{v.location}</a> : '-'}</td>
                                         <td data-label="Photo">
                                             {v.photo ? (

@@ -6,13 +6,16 @@ import BulkUploadModal from '../../components/bulk/BulkUploadModal';
 import ExportButton from '../../components/bulk/ExportButton';
 import { distinctValues, filterRows } from '../../components/filters/columnFilters';
 import { FilterChips, FilterHead } from '../../components/filters/FilterHead';
+import { FindReplaceButton } from '../../components/filters/FindReplace';
+import { valueReplacer } from '../../components/filters/valueReplacer';
 import { useColumnFilters } from '../../components/filters/useColumnFilters';
-import { EmptyState, ErrorState, Field, Loading, Modal, PageHeader, useConfirm } from '../../components/ui';
+import { ComboInput, EmptyState, ErrorState, Field, Loading, Modal, PageHeader, useConfirm } from '../../components/ui';
 import { ENQUIRY_COLUMNS } from '../../config/columns';
 import { optional } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useLoad } from '../../hooks/useLoad';
-import { showToast, todayIso } from '../../utils/helpers';
+import { joinList, showToast, todayIso } from '../../utils/helpers';
+import { MultiInput, VisitingCardUpload, hasValue, mergeList, toList } from '../../components/contact/ContactInputs';
 import { printTableReport } from '../../utils/printHtml';
 import { csvBlob, downloadCsv } from '../../utils/spreadsheet';
 import { canBulkUpload, canCreate, canDelete, canEdit } from '../../utils/roleCheck';
@@ -43,6 +46,7 @@ const TABLE_COLUMNS = [
     { key: 'noted', label: 'Noted', minWidth: 115 }
 ];
 const labelOf = (key) => TABLE_COLUMNS.find((c) => c.key === key)?.label || key;
+const REPLACE_COLUMNS = TABLE_COLUMNS.filter((c) => c.key !== 'sno'); // columns Find & Replace may change
 
 const EXPORT_COLUMNS = [{ key: 'sno', label: 'S.No', type: 'number' }, ...ENQUIRY_COLUMNS];
 
@@ -54,16 +58,29 @@ function EnquiryForm({ enquiry, nextSno, salespersonNames, onClose, onSaved }) {
     const [textDate] = useState(() => Boolean(form.date) && !isCalendarDate(form.date));
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
-    const set = (key) => (event) => setForm((f) => ({ ...f, [key]: event.target.value }));
+    const set = (key) => (event) => setForm((f) => ({ ...f, [key]: Array.isArray(event) ? event : event.target.value }));
+    // Fills the empty fields from a visiting card and adds its numbers.
+    const fromCard = (c) => {
+        setForm((f) => ({
+            ...f,
+            name: f.name || [c.name, c.company].filter(Boolean).join(', '),
+            contactNo: mergeList(f.contactNo, c.phones),
+            location: f.location || [c.address, c.city, c.state].filter(Boolean).join(', '),
+            noted: [f.noted, ...c.emails.map((e) => `Email: ${e}`)].filter(Boolean).join('\n')
+        }));
+        setError('');
+        showToast('Card read: check the filled details');
+    };
 
     const submit = async (event) => {
         event.preventDefault();
-        if (![form.contactNo, form.name, form.machine].some((v) => v.trim())) return setError('Enter a contact number, name or machine');
+        if (!hasValue(form.contactNo) && ![form.name, form.machine].some((v) => v.trim())) return setError('Enter a contact number, name or machine');
+        const payload = { ...form, contactNo: joinList(toList(form.contactNo)) }; // several numbers are saved comma separated
         setError('');
         setBusy(true);
         try {
-            if (editing) await enquiriesApi.update(form);
-            else await enquiriesApi.create(form);
+            if (editing) await enquiriesApi.update(payload);
+            else await enquiriesApi.create(payload);
             showToast(editing ? 'Enquiry updated' : 'Enquiry added');
             onSaved();
         } catch (err) {
@@ -86,9 +103,10 @@ function EnquiryForm({ enquiry, nextSno, salespersonNames, onClose, onSaved }) {
                 </>
             )}
         >
+            {!editing && <VisitingCardUpload onRead={fromCard} />}
             <div className="form-grid">
                 <Field label="S.No" hint={editing ? '' : 'Given automatically'} htmlFor="we-sno"><input id="we-sno" className="input" value={editing ? enquiry.sno : nextSno} readOnly /></Field>
-                <Field label="Response" htmlFor="we-response"><input id="we-response" className="input" maxLength={150} list="we-responses" value={form.response} onChange={set('response')} placeholder="Choose or type" /></Field>
+                <Field label="Response" htmlFor="we-response"><ComboInput id="we-response" maxLength={150} options={RESPONSES} value={form.response} onChange={(v) => setForm((f) => ({ ...f, response: v }))} /></Field>
                 <Field label="Date" htmlFor="we-date">
                     {textDate
                         ? <input id="we-date" className="input" maxLength={100} autoComplete="off" value={form.date} onChange={set('date')} />
@@ -97,12 +115,10 @@ function EnquiryForm({ enquiry, nextSno, salespersonNames, onClose, onSaved }) {
                 <Field label="Name" htmlFor="we-name"><input id="we-name" className="input" maxLength={200} value={form.name} onChange={set('name')} /></Field>
                 <Field label="Machines" htmlFor="we-machine"><input id="we-machine" className="input" maxLength={255} value={form.machine} onChange={set('machine')} placeholder="e.g. Slitting Machine" /></Field>
                 <Field label="Location" htmlFor="we-location"><input id="we-location" className="input" maxLength={255} value={form.location} onChange={set('location')} /></Field>
-                <Field label="Contact No" error={error} htmlFor="we-contact"><input id="we-contact" className="input" type="tel" maxLength={100} value={form.contactNo} onChange={set('contactNo')} /></Field>
-                <Field label="Sales Person" htmlFor="we-sales"><input id="we-sales" className="input" maxLength={150} list="we-salespersons" value={form.salesperson} onChange={set('salesperson')} placeholder="Choose or type" /></Field>
+                <Field label="Contact No" error={error} htmlFor="we-contact"><MultiInput id="we-contact" type="tel" maxLength={30} values={form.contactNo} onChange={set('contactNo')} addLabel="number" /></Field>
+                <Field label="Sales Person" htmlFor="we-sales"><ComboInput id="we-sales" maxLength={150} options={salespersonNames} value={form.salesperson} onChange={(v) => setForm((f) => ({ ...f, salesperson: v }))} /></Field>
                 <Field label="Noted" className="span-2" htmlFor="we-noted"><textarea id="we-noted" className="textarea" rows={3} value={form.noted} onChange={set('noted')} /></Field>
             </div>
-            <datalist id="we-responses">{RESPONSES.map((r) => <option key={r} value={r} />)}</datalist>
-            <datalist id="we-salespersons">{salespersonNames.map((n) => <option key={n} value={n} />)}</datalist>
         </Modal>
     );
 }
@@ -222,6 +238,7 @@ export default function WebsiteEnquiries() {
                 {canBulkUpload(user, 'enquiries') && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Import Excel</button>}
                 {addButton}
                 <button type="button" className="btn" onClick={() => downloadCsv(csvName, headers, toRows())} disabled={nothingShown}><Download /> Download CSV</button>
+                <FindReplaceButton rows={visible} columns={REPLACE_COLUMNS} canEdit={(e) => canEdit(user, 'enquiries', e)} save={(e, patch) => enquiriesApi.update({ id: e.id, ...patch })} onDone={reload} />
                 <ExportButton filename="website-enquiries" count={visible.length} getSheets={() => [{ name: 'Website Enquiry', columns: EXPORT_COLUMNS, records: visible }]} />
                 <button type="button" className="btn" onClick={print} disabled={nothingShown}><Printer /> Print</button>
                 <button type="button" className="btn" onClick={share} disabled={nothingShown}><Share2 /> Share</button>
@@ -254,6 +271,7 @@ export default function WebsiteEnquiries() {
                         <table className="table stack compact">
                             <FilterHead
                                 columns={tableColumns}
+                                replacer={valueReplacer({ rowsFor: (column) => filterRows(searched, filters, column), columns: REPLACE_COLUMNS, canEdit: (e) => canEdit(user, 'enquiries', e), save: (e, patch) => enquiriesApi.update({ id: e.id, ...patch }), onDone: reload })}
                                 filter={columnFilter}
                                 loadValues={loadValues}
                                 after={[<th key="actions" className="actions">Actions</th>]}

@@ -50,7 +50,8 @@ async function resolveSalespersons(records) {
     const [people] = await pool.query('SELECT id, full_name, nickname, mobile, employee_id FROM salespersons');
     const lookup = new Map();
     for (const p of people) {
-        for (const key of [p.full_name, p.nickname, p.mobile, p.employee_id]) {
+        // A salesperson can have several numbers (comma separated): each one finds them.
+        for (const key of [p.full_name, p.nickname, ...String(p.mobile || '').split(/\s*[,;]\s*/), p.employee_id]) {
             if (clean(key)) lookup.set(clean(key), p.id);
         }
     }

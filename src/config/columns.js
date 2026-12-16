@@ -63,7 +63,6 @@ export const ENQUIRY_COLUMNS = [
 export const VISIT_COLUMNS = [
     { key: 'name', exportKey: 'name', label: 'Name', aliases: ['Party Name', 'Party'], required: true, example: 'Ramesh Kumar' },
     { key: 'date', exportKey: 'dateText', label: 'Date', aliases: ['Visit Date'], required: true, example: '14-12-2026' },
-    { key: 'time', exportKey: 'timeText', label: 'Time', aliases: ['Visit Time'], example: '2:05 pm' },
     { key: 'mobile', label: 'Number', aliases: ['Mobile', 'Mobile No', 'Contact No', 'Contact', 'Phone'], required: true, example: '9876543210' },
     { key: 'whatsapp', label: 'WhatsApp Number', aliases: ['WhatsApp', 'WhatsApp No'], example: '9876543210' },
     { key: 'email', label: 'Email', aliases: ['Mail', 'Email ID'], example: 'ramesh@abc.com' },
