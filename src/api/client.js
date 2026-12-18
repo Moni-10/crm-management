@@ -1,15 +1,25 @@
 const BASE_URL = '/api';
 const TOKEN_KEY = 'authToken';
 
+// "Remember Me" keeps the login in localStorage; without it the login lives in sessionStorage
+// and ends when the browser is closed.
 export const tokenStore = {
     get() {
-        try { return localStorage.getItem(TOKEN_KEY); } catch { return null; }
+        try { return sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY); } catch { return null; }
     },
-    set(token) {
-        try { localStorage.setItem(TOKEN_KEY, token); } catch { /* storage unavailable */ }
+    // remember: true/false on login; leave it out to keep the login where it already is (password change).
+    set(token, remember) {
+        try {
+            const keep = remember ?? Boolean(localStorage.getItem(TOKEN_KEY));
+            (keep ? localStorage : sessionStorage).setItem(TOKEN_KEY, token);
+            (keep ? sessionStorage : localStorage).removeItem(TOKEN_KEY);
+        } catch { /* storage unavailable */ }
     },
     clear() {
-        try { localStorage.removeItem(TOKEN_KEY); } catch { /* storage unavailable */ }
+        try {
+            localStorage.removeItem(TOKEN_KEY);
+            sessionStorage.removeItem(TOKEN_KEY);
+        } catch { /* storage unavailable */ }
     }
 };
 

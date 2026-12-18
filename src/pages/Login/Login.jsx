@@ -23,6 +23,7 @@ export default function Login() {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
+    const [remember, setRemember] = useState(false);
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
 
@@ -35,7 +36,7 @@ export default function Login() {
         setError('');
         setBusy(true);
         try {
-            await login(email.trim(), password);
+            await login(email.trim(), password, remember);
             navigate(destination, { replace: true });
         } catch (err) {
             setError(err.message || 'Could not log in');
@@ -124,7 +125,7 @@ export default function Login() {
                         </Field>
                         <div className="login-row">
                             <label className="login-check">
-                                <input type="checkbox" />
+                                <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
                                 Remember Me
                             </label>
                             <a href="#" className="login-link">Forgot Password?</a>

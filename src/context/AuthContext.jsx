@@ -52,9 +52,9 @@ export function AuthProvider({ children }) {
         return () => setUnauthorizedHandler(() => {});
     }, [logout]);
 
-    const login = useCallback(async (email, password) => {
+    const login = useCallback(async (email, password, remember = false) => {
         const { token, user: me } = await authApi.login(email, password);
-        tokenStore.set(token);
+        tokenStore.set(token, remember);
         setUser(me);
         setStatus('authed');
     }, []);
