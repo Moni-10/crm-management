@@ -44,7 +44,9 @@ const COLUMN_UPGRADES = [
     ['calls', 'created_by', 'VARCHAR(40) NULL'],
     ['website_enquiries', 'created_by', 'VARCHAR(40) NULL'],
     ['party_visits', 'created_by', 'VARCHAR(40) NULL'],
-    ['salespersons', 'created_by', 'VARCHAR(40) NULL']
+    ['salespersons', 'created_by', 'VARCHAR(40) NULL'],
+    // Company Team page: { Owners: [...], Technical: [...], ... } as JSON. NULL = the built-in list.
+    ['company', 'team', 'LONGTEXT NULL']
 ];
 
 // Columns made longer after the first release: [table, column, length, definition]

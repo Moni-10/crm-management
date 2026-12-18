@@ -62,7 +62,10 @@ export const authApi = {
 // The company's own details. Reading is public; updating needs an admin.
 export const companyApi = {
     get: () => http.get('/company', { auth: false }),
-    update: (details) => http.put('/company', details)
+    update: (details) => http.put('/company', details),
+    // Company Team page -> { team: { Owners: [...], Technical: [...], ... } | null }
+    getTeam: () => http.get('/company/team'),
+    saveTeam: (team) => http.put('/company/team', { team })
 };
 
 // Admin-only data tools

@@ -51,6 +51,36 @@ export const readCompany = async (req, res, next) => {
     }
 };
 
+// Company Team page. null until an admin first saves a change; the page then shows its built-in list.
+const MAX_TEAM_CHARS = 20_000_000;
+
+export const readTeam = async (req, res, next) => {
+    try {
+        const [rows] = await pool.query('SELECT team FROM company WHERE id = 1');
+        let team = null;
+        try { team = rows[0]?.team ? JSON.parse(rows[0].team) : null; } catch { team = null; }
+        res.json({ team });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const updateTeam = async (req, res, next) => {
+    try {
+        const team = req.body?.team;
+        if (!team || typeof team !== 'object' || Array.isArray(team) || !Object.values(team).every(Array.isArray)) {
+            throw new HttpError(400, 'Invalid team data');
+        }
+        const json = JSON.stringify(team);
+        if (json.length > MAX_TEAM_CHARS) throw new HttpError(400, 'The team photos are too large. Use smaller images');
+        await pool.query('UPDATE company SET team = ?, updated_at = ? WHERE id = 1', [json, nowSql()]);
+        logActivity('system', `Company team updated by ${req.user.name}`);
+        res.json({ team });
+    } catch (error) {
+        next(error);
+    }
+};
+
 export const updateCompany = async (req, res, next) => {
     try {
         const body = req.body || {};

@@ -2,8 +2,23 @@ import { useEffect, useMemo, useState } from 'react';
 import { Building2, Calculator, CheckCircle2, Crown, Edit2, Factory, Handshake, Mail, MapPin, Phone, Plus, Settings, Trash2, TrendingUp, Users, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { MultiInput, toList } from '../../components/contact/ContactInputs';
-import { joinList, splitList } from '../../utils/helpers';
-import { salespersonsApi } from '../../api';
+import { joinList, showToast, splitList } from '../../utils/helpers';
+import { companyApi, salespersonsApi } from '../../api';
+
+// Photos are stored in the database, so they are shrunk to a small JPEG first.
+const shrinkPhoto = (dataUrl, size = 300) => new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+        const scale = Math.min(1, size / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+});
 import { INITIAL, empNumber, formatEmpId, nameKey, numbersOf } from './teamData';
 
 const EMPTY = { empId: '', name: '', designation: '', phone: '', email: '', location: 'New Delhi, India', photo: '' };
@@ -21,6 +36,24 @@ export default function CompanyTeam() {
     const [form, setForm] = useState(EMPTY);
     const [salespersons, setSalespersons] = useState([]);
     useEffect(() => { salespersonsApi.list().then((list) => setSalespersons(Array.isArray(list) ? list : [])).catch(() => {}); }, []);
+    // The saved team; the built-in list until an admin saves a change.
+    useEffect(() => {
+        companyApi.getTeam().then(({ team }) => { if (team) setTeams({ ...INITIAL, ...team }); }).catch(() => {});
+    }, []);
+    // Shows the change at once and saves it; puts the old list back if saving fails.
+    const persist = async (next) => {
+        const previous = teams;
+        setTeams(next);
+        try {
+            await companyApi.saveTeam(next);
+            showToast('Team saved');
+            return true;
+        } catch (err) {
+            setTeams(previous);
+            showToast(err.message || 'Could not save the team', 'error');
+            return false;
+        }
+    };
     // The same person in Salespersons (same number, else same name): the employee ID is shared with it.
     const salespersonOf = useMemo(() => {
         const byNumber = new Map();
@@ -49,18 +82,19 @@ export default function CompanyTeam() {
         const reader = new FileReader();
         reader.onload = (e) => {
             const result = e.target?.result;
-            if (result) setForm(current => ({ ...current, photo: result }));
+            if (result) shrinkPhoto(result).then((photo) => setForm(current => ({ ...current, photo })));
         };
         reader.readAsDataURL(file);
     };
-    const remove = (person) => { if (!isAdmin) return; setTeams(current => ({ ...current, [person.department]: current[person.department].filter(item => item.id !== person.id) })); };
-    const save = (event) => {
+    const remove = (person) => { if (!isAdmin) return; persist({ ...teams, [person.department]: teams[person.department].filter(item => item.id !== person.id) }); };
+    const save = async (event) => {
         event.preventDefault();
         // Several numbers / emails are kept comma separated.
         const member = { ...form, empId: dialog.mode === 'edit' ? form.empId : nextEmpId(dialog.department), phone: joinList(toList(form.phone)), email: joinList(toList(form.email)) };
 
-        setTeams(current => ({ ...current, [dialog.department]: dialog.mode === 'edit' ? current[dialog.department].map(item => item.id === dialog.id ? { ...item, ...member } : item) : [...current[dialog.department], { ...member, id: Date.now(), department: dialog.department }] }));
-        setDialog(null);
+        const list = teams[dialog.department];
+        const next = { ...teams, [dialog.department]: dialog.mode === 'edit' ? list.map(item => item.id === dialog.id ? { ...item, ...member } : item) : [...list, { ...member, id: Date.now(), department: dialog.department }] };
+        if (await persist(next)) setDialog(null);
     };
 
     return <div className="team-page">
