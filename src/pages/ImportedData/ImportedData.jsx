@@ -1,5 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, Download, Printer, Search, Share2, Trash2, Upload, X, Edit2, Plus } from 'lucide-react';
+import { useFitToScreen } from '../../hooks/useFitToScreen';
+import DownloadMenu from '../../components/bulk/DownloadMenu';
+import { CalendarDays, ChevronLeft, ChevronRight, Printer, Search, Share2, Trash2, Upload, X, Edit2, Plus } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { importedDataApi } from '../../api';
 import { useAuth } from '../../context/AuthContext';
@@ -71,6 +73,7 @@ const formatDate = (value) => {
 };
 
 export default function ImportedData() {
+    const tableBoxRef = useFitToScreen(); // the table ends just above the screen bottom, so its scrollbar shows
     const { user } = useAuth();
     const [result, setResult] = useState({ items: [], total: 0, sheets: [], sheetCounts: {}, columns: [] });
     const [loading, setLoading] = useState(true);
@@ -317,28 +320,13 @@ export default function ImportedData() {
         }
     };
 
-    const handleExportCSV = () => {
-        if (result.items.length === 0) {
-            setNotice({ type: 'error', text: 'No data to export' });
-            return;
-        }
-
-        const headers = ['#', 'Sheet', 'Data (JSON)'];
-        const rows = result.items.map((item, i) => [
-            ((page - 1) * pageSize) + i + 1,
-            item.sheet_name,
-            JSON.stringify(item.data)
-        ]);
-
-        const csv = [headers, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
-        const blob = new Blob([csv], { type: 'text/csv' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `imported-data-${new Date().toISOString().split('T')[0]}.csv`;
-        a.click();
-        URL.revokeObjectURL(url);
-    };
+    // Download (Excel / Word / CSV): the rows on this page, with the same columns as the table.
+    const downloadHeaders = ['#', 'File', ...columns.map(columnLabel)];
+    const downloadRows = () => result.items.map((item, i) => [
+        ((page - 1) * pageSize) + i + 1,
+        String(item.sheet_name || ''),
+        ...columns.map((c) => cellValue(item.data, c) ?? '')
+    ]);
 
     // Prints every matching row (all pages, every column), however many paper pages it takes.
     const handlePrint = async () => {
@@ -496,9 +484,7 @@ export default function ImportedData() {
                 {isAdmin(user) && <button className="btn" onClick={() => setShowBulk(true)} disabled={result.total === 0} style={{ display: 'flex', alignItems: 'center', gap: 8 }} title="Find and replace text in many rows at once (Ctrl+H)">
                     <Edit2 size={18} /> Find &amp; Replace{selected.size > 0 ? ` (${fmt(selected.size)} rows ticked)` : ''}
                 </button>}
-                <button className="btn" onClick={handleExportCSV} disabled={result.items.length === 0} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <Download size={18} /> Download CSV
-                </button>
+                <DownloadMenu base={`previous-data-${new Date().toISOString().slice(0, 10)}`} title={filterSheet ? `Previous Data: ${filterSheet}` : 'Previous Data'} headers={downloadHeaders} getRows={downloadRows} disabled={result.items.length === 0} />
                 <button className="btn" onClick={handlePrint} disabled={result.items.length === 0} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <Printer size={18} /> Print
                 </button>
@@ -551,7 +537,7 @@ export default function ImportedData() {
             <FilterChips filter={columnFilter} labelOf={columnLabel} searchText={searchText} onClearSearch={() => { setSearchText(''); setPage(1); }} />
 
             {/* Data Table */}
-            <div className="table-wrap" style={{ opacity: loading ? 0.6 : 1, transition: 'opacity .15s' }}>
+            <div ref={tableBoxRef} className="table-wrap" style={{ opacity: loading ? 0.6 : 1, transition: 'opacity .15s' }}>
                 <table className="table">
                     <FilterHead
                         columns={columns.map((key) => ({ key, label: columnLabel(key) }))}

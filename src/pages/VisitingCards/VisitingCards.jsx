@@ -392,7 +392,7 @@ export default function VisitingCards() {
                 </div>
             )}
 
-            {editing && <EditCardModal card={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload({ silent: true }); }} />}
+            {editing && <EditCardModal card={editing} onClose={() => setEditing(null)} onSaved={() => reload({ silent: true })} />}
         </div>
     );
 }

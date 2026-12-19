@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import RecordShareMenu from '../../components/record/RecordShareMenu';
+import { useFitToScreen } from '../../hooks/useFitToScreen';
+import DownloadMenu from '../../components/bulk/DownloadMenu';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, Camera, ChevronLeft, ChevronRight, Download, Eye, ImagePlus, LocateFixed, MapPin, Pencil, Plus, Printer, Search, Share2, Trash2, Upload } from 'lucide-react';
+import { ArrowDown, ArrowUp, Camera, Mail, MessageCircle, Phone, ChevronLeft, ChevronRight, Eye, ImagePlus, LocateFixed, MapPin, Pencil, Plus, Printer, Search, Share2, Trash2, Upload } from 'lucide-react';
 import { visitsApi } from '../../api';
+import { useSalesPeople } from '../../hooks/useSalesPeople';
 import BulkUploadModal from '../../components/bulk/BulkUploadModal';
 import ExportButton from '../../components/bulk/ExportButton';
 import { distinctValues, filterRows } from '../../components/filters/columnFilters';
@@ -9,7 +13,7 @@ import { FilterChips, FilterHead } from '../../components/filters/FilterHead';
 import { FindReplaceButton } from '../../components/filters/FindReplace';
 import { valueReplacer } from '../../components/filters/valueReplacer';
 import { useColumnFilters } from '../../components/filters/useColumnFilters';
-import { EmptyState, ErrorState, Field, Loading, Modal, PageHeader, useConfirm } from '../../components/ui';
+import { ComboInput, EmptyState, ErrorState, Field, Loading, Modal, PageHeader, useConfirm } from '../../components/ui';
 import { VISIT_COLUMNS } from '../../config/columns';
 import { useAuth } from '../../context/AuthContext';
 import { useLoad } from '../../hooks/useLoad';
@@ -18,7 +22,7 @@ import { ContactLinks, MultiInput, VisitingCardUpload, isEmail, mergeList, toLis
 import { logoFileToDataUrl } from '../../utils/image';
 import { mapsLink } from '../../utils/maps';
 import { printTableReport } from '../../utils/printHtml';
-import { csvBlob, downloadCsv } from '../../utils/spreadsheet';
+import { csvBlob } from '../../utils/spreadsheet';
 import { canBulkUpload, canCreate, canDelete, canEdit } from '../../utils/roleCheck';
 
 // 14:05 -> 2:05 pm
@@ -31,9 +35,27 @@ const formatTime = (value) => {
 // The location can be an address, coordinates or a pasted maps link.
 const locationLink = (location) => mapsLink(/^https?:\/\//i.test(location) ? { mapsUrl: location } : { fullAddress: location });
 
-const emptyForm = () => ({ name: '', date: todayIso(), time: '', mobile: '', whatsapp: '', email: '', location: '', photo: '' });
+const emptyForm = () => ({ name: '', salesperson: '', date: todayIso(), time: '', mobile: '', whatsapp: '', email: '', location: '', photo: '' });
+
+// The chosen salesperson's details, under the field.
+function SalesPersonCard({ person }) {
+    if (!person) return null;
+    const role = [person.designation || person.department, person.empId && `ID: ${person.empId}`].filter(Boolean).join(' · ');
+    return (
+        <div className="sales-person-card">
+            <div className="sales-person-name">{person.name}{person.nickname && person.nickname !== person.name && <span className="muted"> “{person.nickname}”</span>}</div>
+            {role && <div className="muted">{role}</div>}
+            <div className="sales-person-contacts">
+                {person.phone && <span><Phone size={14} /> <ContactLinks value={person.phone} /></span>}
+                {person.whatsapp && person.whatsapp !== person.phone && <span><MessageCircle size={14} /> <ContactLinks value={person.whatsapp} kind="wa" /></span>}
+                {person.email && <span><Mail size={14} /> <ContactLinks value={person.email} kind="mail" /></span>}
+            </div>
+        </div>
+    );
+}
 
 function VisitForm({ visit, onClose, onSaved }) {
+    const salesPeople = useSalesPeople(); // Salespersons + Company Team's Sales department
     const editing = Boolean(visit);
     const [form, setForm] = useState(() => ({ ...emptyForm(), ...visit }));
     const [errors, setErrors] = useState({});
@@ -100,10 +122,11 @@ function VisitForm({ visit, onClose, onSaved }) {
         try {
             // Several numbers / emails are saved comma separated.
             const payload = { ...form, mobile: joinList(toList(form.mobile)), whatsapp: joinList(toList(form.whatsapp)), email: joinList(toList(form.email)) };
-            if (editing) await visitsApi.update(payload);
-            else await visitsApi.create(payload);
+            const record = editing ? await visitsApi.update(payload) : await visitsApi.create(payload);
             showToast(editing ? 'Visit updated' : 'Visit added');
-            onSaved();
+            // The form stays open on the saved record, so the next save updates it.
+            if (record?.id) setForm((f) => ({ ...f, id: record.id }));
+            onSaved(record);
         } catch (err) {
             showToast(err.message || 'Could not save', 'error');
         } finally {
@@ -142,6 +165,10 @@ function VisitForm({ visit, onClose, onSaved }) {
                     </div>
                 </div>
                 <Field label="Name" required error={errors.name} htmlFor="pv-name" className="span-2"><input id="pv-name" className="input" maxLength={200} value={form.name} onChange={set('name')} /></Field>
+                <Field label="Assigned salesperson" htmlFor="pv-salesperson" className="span-2">
+                    <ComboInput id="pv-salesperson" maxLength={150} options={salesPeople.map((p) => p.name)} value={form.salesperson || ''} onChange={(v) => setForm((f) => ({ ...f, salesperson: v }))} placeholder="Choose or type a salesperson" />
+                    <SalesPersonCard person={salesPeople.find((p) => p.name.trim().toLowerCase() === String(form.salesperson || '').trim().toLowerCase())} />
+                </Field>
                 <Field label="Date" required error={errors.date} htmlFor="pv-date"><input id="pv-date" className="input" type="date" value={form.date} onChange={set('date')} /></Field>
                 <Field label="Numbers" required error={errors.mobile} htmlFor="pv-mobile"><MultiInput id="pv-mobile" type="tel" maxLength={20} values={form.mobile} onChange={set('mobile')} addLabel="number" /></Field>
                 <Field label="WhatsApp numbers" error={errors.whatsapp} htmlFor="pv-whatsapp"><MultiInput id="pv-whatsapp" type="tel" maxLength={20} values={form.whatsapp} onChange={set('whatsapp')} addLabel="number" /></Field>
@@ -185,6 +212,7 @@ const TABLE_COLUMNS = [
     { key: 'sno', label: 'S.No', minWidth: 85 },
     { key: 'dateText', label: 'Date', minWidth: 125 },
     { key: 'name', label: 'Name', minWidth: 130 },
+    { key: 'salesperson', label: 'Salesperson', minWidth: 140 },
     { key: 'mobile', label: 'Number', minWidth: 130 },
     { key: 'whatsapp', label: 'WhatsApp', minWidth: 130 },
     { key: 'email', label: 'Email', minWidth: 140 },
@@ -202,12 +230,13 @@ const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 // A year such as 2024 is looked up in the date, not inside phone numbers that happen to contain it.
 const matches = (visit, word) => {
-    const text = [visit.name, visit.email, visit.location, visit.dateText, visit.date, formatDate(visit.date)].join(' ').toLowerCase();
+    const text = [visit.name, visit.salesperson, visit.email, visit.location, visit.dateText, visit.date, formatDate(visit.date)].join(' ').toLowerCase();
     if (/^(19|20)\d\d$/.test(word)) return text.includes(word);
     return `${text} ${visit.mobile} ${visit.whatsapp}`.includes(word);
 };
 
 export default function PartyVisits() {
+    const tableBoxRef = useFitToScreen(); // the table ends just above the screen bottom, so its scrollbar shows
     const confirm = useConfirm();
     const { user } = useAuth();
     const [searchParams] = useSearchParams();
@@ -304,7 +333,7 @@ export default function PartyVisits() {
                 showToast(`Copied ${visible.length} visits. Paste them in Excel, WhatsApp or email.`);
             }
         } catch (err) {
-            if (err.name !== 'AbortError') showToast('Could not share. Use Download CSV instead.', 'error');
+            if (err.name !== 'AbortError') showToast('Could not share. Use Download instead.', 'error');
         }
     };
 
@@ -320,7 +349,7 @@ export default function PartyVisits() {
             <PageHeader title="Party Visit Details" subtitle={visits ? `${visible.length.toLocaleString('en-IN')} ${filtering ? 'matching' : 'total'} visits` : ''}>
                 {canBulkUpload(user, 'visits') && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Import Excel</button>}
                 {addButton}
-                <button type="button" className="btn" onClick={() => downloadCsv(csvName, headers, toRows())} disabled={nothingShown}><Download /> Download CSV</button>
+                <DownloadMenu base={csvName.replace(/\.csv$/, '')} title="Party Visits" headers={headers} getRows={toRows} disabled={nothingShown} />
                 <FindReplaceButton rows={visible} columns={REPLACE_COLUMNS} canEdit={(v) => canEdit(user, 'visits', v)} save={(v, patch) => visitsApi.update({ id: v.id, ...patch })} onDone={reload} />
                 <ExportButton filename="party-visits" count={visible.length} getSheets={() => [{ name: 'Party Visits', columns: EXPORT_COLUMNS, records: visible }]} />
                 <button type="button" className="btn" onClick={print} disabled={nothingShown}><Printer /> Print</button>
@@ -347,7 +376,7 @@ export default function PartyVisits() {
             ) : (
                 <>
                 <div className="card paged-list" ref={listRef}>
-                    <div className="table-wrap">
+                    <div ref={tableBoxRef} className="table-wrap">
                         <table className="table stack compact">
                             <FilterHead
                                 columns={tableColumns}
@@ -369,6 +398,7 @@ export default function PartyVisits() {
                                         <td data-label="S.No">{v.sno}</td>
                                         <td data-label="Date" style={{ whiteSpace: 'nowrap' }}>{v.dateText}</td>
                                         <td data-label="Name">{v.name}</td>
+                                        <td data-label="Salesperson">{v.salesperson || <span className="muted">-</span>}</td>
                                         <td data-label="Number"><ContactLinks value={v.mobile} /></td>
                                         <td data-label="WhatsApp"><ContactLinks value={v.whatsapp} kind="wa" /></td>
                                         <td data-label="Email" style={{ overflowWrap: 'anywhere' }}><ContactLinks value={v.email} kind="mail" /></td>
@@ -382,7 +412,11 @@ export default function PartyVisits() {
                                         </td>
                                         <td className="actions">
                                             <div className="row-actions">
-                                                <button type="button" className="icon-btn" onClick={() => setHistory(v)} title="All visits of this party" aria-label={`All visits of ${v.name}`}><Eye /></button>
+                                                <button type="button" className="icon-btn" onClick={() => setHistory(v)} title="View details and all visits of this party" aria-label={`All visits of ${v.name}`}><Eye /></button>
+                                                <RecordShareMenu title={`Party visit: ${v.name}`} rows={[
+                                                    { label: 'Name', value: v.name }, { label: 'Salesperson', value: v.salesperson }, { label: 'Date', value: v.dateText },
+                                                    { label: 'Number', value: v.mobile }, { label: 'WhatsApp', value: v.whatsapp }, { label: 'Email', value: v.email }, { label: 'Location', value: v.location }
+                                                ]} phone={v.whatsapp || v.mobile} email={v.email} />
                                                 {canEdit(user, 'visits', v) && <button type="button" className="icon-btn" onClick={() => setEditing(v)} title="Edit" aria-label={`Edit visit ${v.sno}`}><Pencil /></button>}
                                                 {canDelete(user, 'visits') && <button type="button" className="icon-btn danger" onClick={() => remove(v)} title="Delete" aria-label={`Delete visit ${v.sno}`}><Trash2 /></button>}
                                             </div>
@@ -416,7 +450,7 @@ export default function PartyVisits() {
                 <VisitForm
                     visit={editing === 'new' ? null : editing}
                     onClose={() => setEditing(null)}
-                    onSaved={() => { setEditing(null); reload({ silent: true }); }}
+                    onSaved={(record) => { if (record) setEditing(record); reload({ silent: true }); }}
                 />
             )}
             {showBulk && (

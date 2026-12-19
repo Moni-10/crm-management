@@ -9,6 +9,12 @@ const schema = fs.readFileSync(new URL('./schema.sql', import.meta.url), 'utf8')
 const COLUMN_UPGRADES = [
     ['salespersons', 'notes', 'TEXT NULL'],
     ['salespersons', 'whatsapp', 'VARCHAR(255) NULL'],
+    // Position in the Salespersons list (lowest first; empty = after the numbered ones, by name).
+    ['salespersons', 'sort_order', 'INT NULL'],
+    // The salesperson this one works under (their id), e.g. Uma and Renu under Pooja.
+    ['salespersons', 'team_lead', 'VARCHAR(40) NULL'],
+    // 1 = no card on the Salespersons page (still a salesperson everywhere else).
+    ['salespersons', 'hidden', 'TINYINT(1) NULL'],
     ['salespersons', 'photo', 'MEDIUMTEXT NULL'],
     ['parties', 'alternative_names', 'VARCHAR(255) NULL'],
     ['parties', 'country', "VARCHAR(100) NOT NULL DEFAULT 'India'"],
@@ -35,6 +41,8 @@ const COLUMN_UPGRADES = [
     ['calls', 'price_images', 'LONGTEXT NULL'],
     ['calls', 'sir_images', 'LONGTEXT NULL'],
     ['party_visits', 'sno', 'INT NULL'],
+    // The salesperson a party visit is assigned to (their name).
+    ['party_visits', 'salesperson', 'VARCHAR(150) NULL'],
     ['visiting_cards', 'details', 'TEXT NULL'],
     // The user who added the record: a role can be limited to editing only its own. NULL = added before this existed.
     ['parties', 'created_by', 'VARCHAR(40) NULL'],

@@ -37,3 +37,28 @@ export const empNumber = (value) => { const m = /^EMP0*(\d+)$/i.exec(String(valu
 export const formatEmpId = (n) => `EMP${String(n).padStart(3, '0')}`;
 // Every employee ID the team list already uses, so a new salesperson never gets one of them.
 export const TEAM_EMPLOYEE_NUMBERS = Object.values(INITIAL).flat().map((m) => empNumber(m.empId)).filter((n) => n != null);
+
+/**
+ * Finds the same person in another list. Several people can share an office number, so a match goes
+ * by email first, then by name (or nickname), and by number only when no one else in the list has it.
+ *   people - the list to search
+ *   keysOf - (p) => ({ names: [], emails: [], phones: '' })
+ * -> (keys) => the matching person, or null
+ */
+export function personMatcher(people, keysOf) {
+    const byEmail = new Map();
+    const byName = new Map();
+    const byNumber = new Map();
+    const numberUses = new Map();
+    for (const p of people) {
+        const k = keysOf(p);
+        k.emails.forEach((e) => { const key = nameKey(e); if (key) byEmail.set(key, p); });
+        k.names.forEach((n) => { const key = nameKey(n); if (key && !byName.has(key)) byName.set(key, p); });
+        numbersOf(k.phones).forEach((n) => { byNumber.set(n, p); numberUses.set(n, (numberUses.get(n) || 0) + 1); });
+    }
+    return ({ names = [], emails = [], phones = '' }) =>
+        emails.map((e) => byEmail.get(nameKey(e))).find(Boolean)
+        || names.map((n) => byName.get(nameKey(n))).find(Boolean)
+        || numbersOf(phones).filter((n) => numberUses.get(n) === 1).map((n) => byNumber.get(n)).find(Boolean)
+        || null;
+}

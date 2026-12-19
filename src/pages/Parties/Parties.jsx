@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ContactLinks } from '../../components/contact/ContactInputs';
+import RecordView from '../../components/record/RecordView';
+import RecordShareMenu from '../../components/record/RecordShareMenu';
+import { useFitToScreen } from '../../hooks/useFitToScreen';
+import DownloadMenu from '../../components/bulk/DownloadMenu';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, Building2, Download, FileSpreadsheet, Pencil, Plus, Printer, Search, Share2, Trash2, Upload } from 'lucide-react';
+import { ArrowDown, ArrowUp, Building2, Eye, FileSpreadsheet, Pencil, Plus, Printer, Search, Share2, Trash2, Upload } from 'lucide-react';
 import { callsApi, importedDataApi, partiesApi, salespersonsApi } from '../../api';
 import BulkUploadModal from '../../components/bulk/BulkUploadModal';
 import ExportButton from '../../components/bulk/ExportButton';
@@ -16,7 +21,7 @@ import { optional } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { showToast, splitList, todayIso } from '../../utils/helpers';
 import { printTableReport } from '../../utils/printHtml';
-import { csvBlob, downloadCsv } from '../../utils/spreadsheet';
+import { csvBlob } from '../../utils/spreadsheet';
 import { canBulkUpload, canCreate, canDelete, canEdit, canView } from '../../utils/roleCheck';
 import { cellValue, columnLabel, visibleColumns } from '../ImportedData/columns';
 import PartyForm, { PARTY_READ_OPTIONS, preparePartyRows } from './PartyForm';
@@ -26,9 +31,10 @@ import ClientForm from '../Salespersons/ClientForm';
 const LIST_COLUMNS = [
     ['S.No', (p) => p.sno],
     ['Type', (p) => p.source],
+    ['Client Name', (p) => p.partyName],
     ['Company', (p) => p.companyName],
-    ['Party Name', (p) => p.partyName],
     ['Mobile', (p) => p.primaryMobile],
+    ['Email', (p) => p.email],
     ['Salesperson', (p) => p.salespersonName],
     ['City', (p) => p.city],
     ['State', (p) => p.state],
@@ -38,6 +44,7 @@ const LIST_COLUMNS = [
 const EXCEL_PREVIEW = 50; // Excel-data rows shown under the parties while searching
 
 const SORTS = {
+    partyName: (p) => (p.partyName || '').toLowerCase(),
     companyName: (p) => p.companyName.toLowerCase(),
     salespersonName: (p) => (p.salespersonName || '').toLowerCase(),
     city: (p) => (p.city || '').toLowerCase(),
@@ -49,15 +56,36 @@ const SORTS = {
 // Table columns, each with an Excel-style filter (keys are fields of the rows below).
 const TABLE_COLUMNS = [
     { key: 'sno', label: 'S.No', minWidth: 80, sortable: false },
+    { key: 'partyName', label: 'Client Name', minWidth: 160 },
     { key: 'companyName', label: 'Company', minWidth: 180 },
-    { key: 'salespersonName', label: 'Salesperson', minWidth: 140 },
     { key: 'primaryMobile', label: 'Mobile', minWidth: 130, sortable: false },
+    { key: 'email', label: 'Email', minWidth: 190, sortable: false },
+    { key: 'salespersonName', label: 'Salesperson', minWidth: 140 },
     { key: 'city', label: 'City', minWidth: 120 },
     { key: 'partyStatus', label: 'Status', minWidth: 120 },
     { key: 'machineCount', label: 'Machines', minWidth: 110 },
     { key: 'source', label: 'Type', minWidth: 150 }
 ];
 const SALESPERSON_CLIENT = 'Salesperson client';
+
+// Every detail of a row, for the View sheet and the Share message.
+const partyDetails = (p) => [
+    { label: 'Client Name', value: p.partyName },
+    { label: 'Company', value: p.companyName },
+    { label: 'Nick name', value: p.partyNickname },
+    { label: 'Mobile', value: p.primaryMobile, kind: 'tel' },
+    { label: 'Alternative mobile', value: p.alternativeMobile, kind: 'tel' },
+    { label: 'WhatsApp', value: p.whatsappNumber, kind: 'wa' },
+    { label: 'Email', value: p.email, kind: 'mail' },
+    { label: 'Salesperson', value: p.salespersonName },
+    { label: 'Address', value: p.fullAddress || p.address },
+    { label: 'City', value: p.city },
+    { label: 'State', value: p.state },
+    { label: 'Status', value: p.partyStatus },
+    { label: 'Machines', value: (p.machines || []).map((m) => m.name).filter(Boolean).join(', ') },
+    { label: 'Type', value: p.source },
+    { label: 'Remarks', value: p.remarks }
+];
 const lower = (v) => String(v || '').trim().toLowerCase();
 
 // A salesperson's client (saved from the salesperson's page) shown as a row of this list.
@@ -76,8 +104,10 @@ const labelOf = (key) => TABLE_COLUMNS.find((c) => c.key === key)?.label || key;
 
 // Columns Find & Replace may change. A salesperson client is saved as a call, so its fields are renamed.
 const REPLACE_COLUMNS = [
+    { key: 'partyName', label: 'Client Name' },
     { key: 'companyName', label: 'Company' },
     { key: 'primaryMobile', label: 'Mobile' },
+    { key: 'email', label: 'Email' },
     { key: 'city', label: 'City' },
     { key: 'partyStatus', label: 'Status', when: (p) => p.kind === 'party' }
 ];
@@ -85,13 +115,15 @@ async function saveReplaced(p, patch) {
     if (p.kind === 'party') return partiesApi.update({ id: p.id, ...patch });
     const body = { id: p.clientId };
     if ('companyName' in patch) body.partyName = patch.companyName;
+    if ('partyName' in patch) body.contactPerson = patch.partyName;
     if ('city' in patch) body.city = patch.city;
+    if ('email' in patch) body.email = patch.email;
     if ('primaryMobile' in patch) body.mobileNumber = [patch.primaryMobile, ...splitList(p.call.mobileNumber).slice(1)].filter(Boolean).join(', ');
     return callsApi.update(body);
 }
 
-
 export default function Parties() {
+    const tableBoxRef = useFitToScreen(); // the table ends just above the screen bottom, so its scrollbar shows
     const navigate = useNavigate();
     const confirm = useConfirm();
     const { user } = useAuth();
@@ -110,6 +142,7 @@ export default function Parties() {
     const [sort, setSort] = useState({ key: 'companyName', dir: 'asc' });
     // false = closed, true = add, object = edit
     const [formParty, setFormParty] = useState(false);
+    const [viewing, setViewing] = useState(null); // row whose details are open (read-only)
     const [showBulk, setShowBulk] = useState(false);
     // Add New / a salesperson client's edit: the same form as on a salesperson's page. null = closed, {} = add.
     const [formClient, setFormClient] = useState(searchParams.get('add') === '1' && canCreate(user, 'calls') ? {} : null);
@@ -202,7 +235,7 @@ export default function Parties() {
                 showToast(`Copied ${visible.length} parties. Paste them in Excel, WhatsApp or email.`);
             }
         } catch (err) {
-            if (err.name !== 'AbortError') showToast('Could not share. Use Download CSV instead.', 'error');
+            if (err.name !== 'AbortError') showToast('Could not share. Use Download instead.', 'error');
         }
     };
 
@@ -269,7 +302,7 @@ export default function Parties() {
                 {canCreate(user, 'parties') && canBulkUpload(user, 'parties') && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Import Excel</button>}
                 {canCreate(user, 'calls') && <button type="button" className="btn btn-primary" onClick={() => setFormClient({})}><Plus /> Add New</button>}
                 <FindReplaceButton rows={visible} columns={REPLACE_COLUMNS} canEdit={canEditRow} save={saveReplaced} onDone={reload} />
-                <button type="button" className="btn" onClick={() => downloadCsv(csvName, headers, toRows())} disabled={nothingShown}><Download /> Download CSV</button>
+                <DownloadMenu base={csvName.replace(/\.csv$/, '')} title="Parties" headers={headers} getRows={toRows} disabled={nothingShown} />
                 <ExportButton
                     filename="parties"
                     count={visible.length}
@@ -316,7 +349,7 @@ export default function Parties() {
                         Parties are your customers, prospects and dealers.
                     </EmptyState>
                 ) : (
-                    <div className="table-wrap">
+                    <div ref={tableBoxRef} className="table-wrap">
                         <table className="table stack">
                             <FilterHead
                                 columns={tableColumns}
@@ -338,14 +371,15 @@ export default function Parties() {
                                     return (
                                     <tr key={p.id} className="link-row" onClick={() => navigate(href)}>
                                         <td data-label="S.No" className="muted">{p.sno}</td>
+                                        <td data-label="Client Name">{p.partyName || <span className="muted">-</span>}</td>
                                         <td data-label="Company">
                                             <div style={{ textAlign: 'left' }}>
                                                 <Link to={href} className="cell-main" onClick={(e) => e.stopPropagation()}>{p.companyName}</Link>
-                                                <div className="cell-sub">{p.partyName}</div>
                                             </div>
                                         </td>
-                                        <td data-label="Salesperson">{p.salespersonName || <span className="muted">Unassigned</span>}</td>
                                         <td data-label="Mobile">{p.primaryMobile}</td>
+                                        <td data-label="Email" style={{ overflowWrap: 'anywhere' }}>{p.email ? <ContactLinks value={p.email} kind="mail" /> : <span className="muted">-</span>}</td>
+                                        <td data-label="Salesperson">{p.salespersonName || <span className="muted">Unassigned</span>}</td>
                                         <td data-label="City">{p.city || '-'}</td>
                                         <td data-label="Status"><Badge>{p.partyStatus}</Badge></td>
                                         <td data-label="Machines" className="num" title={p.machines.map((m) => m.name).join(', ')}>{p.machines.length}</td>
@@ -353,15 +387,19 @@ export default function Parties() {
                                         <td className="actions" onClick={(e) => e.stopPropagation()}>
                                             {p.kind === 'client' ? (
                                                 <div className="row-actions">
+                                                    <button type="button" className="icon-btn" onClick={() => setViewing(p)} title="View details" aria-label={`View ${p.companyName}`}><Eye /></button>
+                                                    <RecordShareMenu title={p.companyName} rows={partyDetails(p)} phone={p.whatsappNumber || p.primaryMobile} email={p.email} />
                                                     {canEdit(user, 'calls', p.call) && <button type="button" className="icon-btn" onClick={() => setFormClient(p.call)} title="Edit" aria-label={`Edit ${p.companyName}`}><Pencil /></button>}
                                                     {canDelete(user, 'calls') && <button type="button" className="icon-btn danger" onClick={() => removeClient(p.call)} aria-label={`Delete ${p.companyName}`}><Trash2 /></button>}
                                                 </div>
-                                            ) : canEdit(user, 'parties', p) || canDelete(user, 'parties') ? (
+                                            ) : (
                                                 <div className="row-actions">
+                                                    <button type="button" className="icon-btn" onClick={() => setViewing(p)} title="View details" aria-label={`View ${p.companyName}`}><Eye /></button>
+                                                    <RecordShareMenu title={p.companyName} rows={partyDetails(p)} phone={p.whatsappNumber || p.primaryMobile} email={p.email} />
                                                     {canEdit(user, 'parties', p) && <button type="button" className="icon-btn" onClick={() => setFormParty(p)} aria-label={`Edit ${p.companyName}`}><Pencil /></button>}
                                                     {canDelete(user, 'parties') && <button type="button" className="icon-btn danger" onClick={() => remove(p)} aria-label={`Delete ${p.companyName}`}><Trash2 /></button>}
                                                 </div>
-                                            ) : null}
+                                            )}
                                         </td>
                                     </tr>
                                     );
@@ -410,12 +448,23 @@ export default function Parties() {
                 </div>
             )}
 
+            {viewing && (
+                <RecordView
+                    title={viewing.companyName}
+                    rows={partyDetails(viewing)}
+                    onClose={() => setViewing(null)}
+                    onEdit={(viewing.kind === 'client' ? canEdit(user, 'calls', viewing.call) : canEdit(user, 'parties', viewing))
+                        ? () => { const v = viewing; setViewing(null); if (v.kind === 'client') setFormClient(v.call); else setFormParty(v); } : null}
+                    onDelete={(viewing.kind === 'client' ? canDelete(user, 'calls') : canDelete(user, 'parties'))
+                        ? async () => { const v = viewing; setViewing(null); if (v.kind === 'client') await removeClient(v.call); else await remove(v); } : null}
+                />
+            )}
             {formParty && (
                 <PartyForm
                     party={formParty === true ? null : formParty}
                     salespersons={salespersons}
                     onClose={closeForm}
-                    onSaved={() => { closeForm(); reload({ silent: true }); }}
+                    onSaved={() => reload({ silent: true })}
                 />
             )}
             {formClient && (

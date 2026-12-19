@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
+import RecordView from '../../components/record/RecordView';
+import DownloadMenu from '../../components/bulk/DownloadMenu';
 import { useSearchParams } from 'react-router-dom';
-import { Download, FileText, Pencil, Plus, Printer, Search, Share2, Trash2, Upload } from 'lucide-react';
+import { Eye, FileText, Pencil, Plus, Printer, Search, Share2, Trash2, Upload } from 'lucide-react';
 import { partiesApi, quotationsApi } from '../../api';
 import ExportButton from '../../components/bulk/ExportButton';
 import BulkUploadModal from '../../components/bulk/BulkUploadModal';
 import { quotationTotals } from '../../components/quotation/quotationSheet';
 import { printTableReport } from '../../utils/printHtml';
-import { csvBlob, downloadCsv } from '../../utils/spreadsheet';
+import { csvBlob } from '../../utils/spreadsheet';
 import { Badge, EmptyState, ErrorState, Loading, PageHeader, SearchSelect, useConfirm } from '../../components/ui';
 import { QUOTATION_COLUMNS, QUOTATION_ITEM_COLUMNS } from '../../config/columns';
 import { useLoad } from '../../hooks/useLoad';
@@ -98,6 +100,7 @@ export default function Quotations() {
     const [query, setQuery] = useState('');
     const [filters, setFilters] = useState({ status: '', partyId: '' });
     const [form, setForm] = useState(null); // { initial, editingId } while the form is open
+    const [viewing, setViewing] = useState(null); // quotation whose details are open (read-only)
     const [printing, setPrinting] = useState(null); // { data, download } while the print screen is open
     const [showImport, setShowImport] = useState(false);
 
@@ -174,7 +177,7 @@ export default function Quotations() {
                 showToast(`Copied ${visible.length} quotations. Paste them in Excel, WhatsApp or email.`);
             }
         } catch (err) {
-            if (err.name !== 'AbortError') showToast('Could not share. Use Download CSV instead.', 'error');
+            if (err.name !== 'AbortError') showToast('Could not share. Use Download instead.', 'error');
         }
     };
     // Rows -> quotations (same Quotation No = one quotation with several machines); new numbers continue the series.
@@ -218,6 +221,16 @@ export default function Quotations() {
 
     return (
         <>
+            {viewing && (
+                <RecordView
+                    title={`Quotation ${viewing.quotationNumber}`}
+                    rows={LIST_COLUMNS.filter(([label]) => label !== 'S.No').map(([label, get]) => ({ label, value: get(viewing, 0), kind: label === 'Mobile' ? 'tel' : undefined }))
+                        .concat([{ label: 'Address', value: viewing.address }])}
+                    onClose={() => setViewing(null)}
+                    onEdit={canEdit(user, 'quotations', viewing) ? () => { setForm({ initial: viewing, editingId: viewing.id }); setViewing(null); } : null}
+                    onDelete={canDelete(user, 'quotations') ? () => { const v = viewing; setViewing(null); remove(v); } : null}
+                />
+            )}
             {printing && (
                 <QuotationPrintView data={printing.data} autoDownload={printing.download} onClose={() => setPrinting(null)} />
             )}
@@ -247,7 +260,7 @@ export default function Quotations() {
                                 <Plus /> Add New
                             </button>
                         )}
-                        <button type="button" className="btn" onClick={() => downloadCsv(csvName, headers, toRows())} disabled={visible.length === 0}><Download /> Download CSV</button>
+                        <DownloadMenu base={csvName.replace(/\.csv$/, '')} title="Quotations" headers={headers} getRows={toRows} disabled={visible.length === 0} />
                         <ExportButton
                             filename="quotations"
                             count={visible.length}
@@ -317,6 +330,7 @@ export default function Quotations() {
                                                         <button type="button" className="btn btn-sm btn-primary" onClick={() => setPrinting({ data: q })} title="Print on your pre-printed quotation paper">
                                                             <Printer /> Print
                                                         </button>
+                                                        <button type="button" className="icon-btn" onClick={() => setViewing(q)} title="View details" aria-label={`View ${q.quotationNumber}`}><Eye /></button>
                                                         <ShareMenu quotation={q} onDownload={() => setPrinting({ data: q, download: true })} />
                                                         {canEdit(user, 'quotations', q) && <button type="button" className="icon-btn" onClick={() => setForm({ initial: q, editingId: q.id })} aria-label={`Edit ${q.quotationNumber}`}><Pencil /></button>}
                                                         {canDelete(user, 'quotations') && <button type="button" className="icon-btn danger" onClick={() => remove(q)} aria-label={`Delete ${q.quotationNumber}`}><Trash2 /></button>}

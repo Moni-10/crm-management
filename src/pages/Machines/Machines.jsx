@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
+import RecordView from '../../components/record/RecordView';
+import RecordShareMenu from '../../components/record/RecordShareMenu';
 import { Link } from 'react-router-dom';
-import { Cog, LayoutGrid, Pencil, Plus, Rows3, Search, Trash2, Upload } from 'lucide-react';
+import { Cog, Eye, LayoutGrid, Pencil, Plus, Rows3, Search, Trash2, Upload } from 'lucide-react';
 import { machinesApi, partiesApi } from '../../api';
 import BulkUploadModal from '../../components/bulk/BulkUploadModal';
 import ExportButton from '../../components/bulk/ExportButton';
@@ -27,10 +29,11 @@ function MachineForm({ machine, parties, onClose, onSaved }) {
         try {
             const { partyName: _ignored, ...payload } = form;
             payload.quantity = Number(payload.quantity) || 1;
-            if (editing) await machinesApi.update({ ...payload, id: machine.id });
-            else await machinesApi.create(payload);
+            const record = editing ? await machinesApi.update({ ...payload, id: machine.id }) : await machinesApi.create(payload);
             showToast(editing ? 'Machine updated' : 'Machine added');
-            onSaved();
+            // The form stays open on the saved record, so the next save updates it.
+            if (record?.id) setForm((f) => ({ ...f, id: record.id }));
+            onSaved(record);
         } catch (err) {
             showToast(err.message || 'Could not save', 'error');
         } finally {
@@ -74,6 +77,16 @@ function MachineForm({ machine, parties, onClose, onSaved }) {
     );
 }
 
+// Every detail of a machine record, for the View sheet and the Share message.
+const machineDetails = (m) => [
+    { label: 'Machine', value: m.name },
+    { label: 'Category', value: m.category },
+    { label: 'Model', value: m.model },
+    { label: 'Quantity', value: m.quantity },
+    { label: 'Bought by', value: m.partyName || (m.partyId ? '' : 'In stock') },
+    { label: 'Purchase date', value: m.purchaseDate ? formatDate(m.purchaseDate) : '' }
+];
+
 export default function Machines() {
     const confirm = useConfirm();
     const { user } = useAuth();
@@ -84,6 +97,7 @@ export default function Machines() {
     const [view, setView] = useState('directory');
     const [query, setQuery] = useState('');
     const [formMachine, setFormMachine] = useState(false);
+    const [viewing, setViewing] = useState(null); // machine whose details are open (read-only)
     const [showBulk, setShowBulk] = useState(false);
 
     const machines = data?.machines;
@@ -199,8 +213,10 @@ export default function Machines() {
                                         <td data-label="Bought by">{m.partyId ? <Link to={`/parties/${m.partyId}`}>{m.partyName}</Link> : <Badge tone="warning" plain>In stock</Badge>}</td>
                                         <td data-label="Purchased">{formatDate(m.purchaseDate) || '-'}</td>
                                         <td className="actions">
-                                            {(canEdit(user, 'parties', m) || canDelete(user, 'parties')) && (
+                                            {(
                                                 <div className="row-actions">
+                                                    <button type="button" className="icon-btn" onClick={() => setViewing(m)} title="View details" aria-label={`View ${m.name}`}><Eye /></button>
+                                                    <RecordShareMenu title={m.name} rows={machineDetails(m)} />
                                                     {canEdit(user, 'parties', m) && <button type="button" className="icon-btn" onClick={() => setFormMachine(m)} aria-label={`Edit ${m.name}`}><Pencil /></button>}
                                                     {canDelete(user, 'parties') && <button type="button" className="icon-btn danger" onClick={() => remove(m)} aria-label={`Delete ${m.name}`}><Trash2 /></button>}
                                                 </div>
@@ -214,12 +230,21 @@ export default function Machines() {
                 </div>
             )}
 
+            {viewing && (
+                <RecordView
+                    title={viewing.name}
+                    rows={machineDetails(viewing)}
+                    onClose={() => setViewing(null)}
+                    onEdit={canEdit(user, 'parties', viewing) ? () => { setFormMachine(viewing); setViewing(null); } : null}
+                    onDelete={canDelete(user, 'parties') ? () => { const v = viewing; setViewing(null); remove(v); } : null}
+                />
+            )}
             {formMachine && (
                 <MachineForm
                     machine={formMachine === true ? null : formMachine}
                     parties={data?.parties || []}
                     onClose={() => setFormMachine(false)}
-                    onSaved={() => { setFormMachine(false); reload({ silent: true }); }}
+                    onSaved={(record) => { if (record) setFormMachine(record); reload({ silent: true }); }}
                 />
             )}
             {showBulk && (

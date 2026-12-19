@@ -1,25 +1,33 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Briefcase, ImagePlus, Mail, MessageCircle, Pencil, Phone, PhoneCall, Plus, Search, Trash2, Upload, Users } from 'lucide-react';
+import { Briefcase, ImagePlus, Mail, MessageCircle, Pencil, Phone, PhoneCall, Plus, Printer, Search, Share2, Trash2, Upload, Users } from 'lucide-react';
 import { partiesApi, salespersonsApi } from '../../api';
 import BulkUploadModal from '../../components/bulk/BulkUploadModal';
 import ExportButton from '../../components/bulk/ExportButton';
+import DownloadMenu from '../../components/bulk/DownloadMenu';
+import { FindReplaceButton } from '../../components/filters/FindReplace';
+import { printTableReport } from '../../utils/printHtml';
+import { csvBlob } from '../../utils/spreadsheet';
 import { Avatar, EmptyState, ErrorState, Field, Loading, Modal, PageHeader, useConfirm } from '../../components/ui';
 import { SALESPERSON_COLUMNS } from '../../config/columns';
 import { useLoad } from '../../hooks/useLoad';
 import { optional } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { logoFileToDataUrl } from '../../utils/image';
-import { joinList, showToast, splitList } from '../../utils/helpers';
+import { joinList, showToast, splitList, todayIso } from '../../utils/helpers';
 import { ContactLinks, MultiInput, VisitingCardUpload, hasValue, isEmail, mergeList, toList } from '../../components/contact/ContactInputs';
 import { canBulkUpload, canCreate, canDelete, canEdit, canView } from '../../utils/roleCheck';
 
-const EMPTY = { fullName: '', nickname: '', mobile: '', whatsapp: '', email: '', department: '', employeeId: '', photo: '', notes: '' };
-const SALES_DEPARTMENT_NAMES = ['Jaspal', 'Pooja', 'Aman', 'Neha Khan', 'Neha Mishra', 'Muskan', 'Rajwant', 'Renu', 'Satish', 'Swati', 'Uma'];
+const EMPTY = { fullName: '', nickname: '', mobile: '', whatsapp: '', email: '', department: '', employeeId: '', photo: '', notes: '', teamLead: '', sortOrder: '', hidden: 0 };
 
-function SalespersonForm({ person, onClose, onSaved }) {
+function SalespersonForm({ person, salespersons = [], onClose, onSaved }) {
     const editing = Boolean(person);
-    const [form, setForm] = useState({ ...EMPTY, ...(person || {}) });
+    const [form, setForm] = useState(() => {
+        const start = { ...EMPTY, ...(person || {}) };
+        return { ...start, teamLead: start.teamLead || '', sortOrder: start.sortOrder ?? '' };
+    });
+    // Who this person can work under: anyone else who is not already in a team themselves.
+    const leads = salespersons.filter((s) => s.id !== person?.id && !s.teamLead);
     const [errors, setErrors] = useState({});
     const [busy, setBusy] = useState(false);
     const set = (key) => (event) => setForm((f) => ({ ...f, [key]: Array.isArray(event) ? event : event.target.value }));
@@ -59,11 +67,12 @@ function SalespersonForm({ person, onClose, onSaved }) {
 
         setBusy(true);
         try {
-            const payload = { fullName: form.fullName, nickname: form.nickname, mobile: joinList(toList(form.mobile)), whatsapp: joinList(toList(form.whatsapp)), email: joinList(toList(form.email)), department: form.department, photo: form.photo, notes: form.notes };
-            if (editing) await salespersonsApi.update({ ...payload, id: person.id });
-            else await salespersonsApi.create(payload);
+            const payload = { fullName: form.fullName, nickname: form.nickname, mobile: joinList(toList(form.mobile)), whatsapp: joinList(toList(form.whatsapp)), email: joinList(toList(form.email)), department: form.department, photo: form.photo, notes: form.notes, teamLead: form.teamLead || null, sortOrder: form.sortOrder === '' ? null : form.sortOrder, hidden: form.hidden ? 1 : 0 };
+            const record = editing ? await salespersonsApi.update({ ...payload, id: person.id }) : await salespersonsApi.create(payload);
             showToast(editing ? 'Salesperson updated' : 'Salesperson added');
-            onSaved();
+            // The form stays open on the saved record, so the next save updates it.
+            if (record?.id) setForm((f) => ({ ...f, id: record.id }));
+            onSaved(record);
         } catch (error) {
             showToast(error.message || 'Could not save', 'error');
         } finally {
@@ -94,6 +103,19 @@ function SalespersonForm({ person, onClose, onSaved }) {
                 <Field label="WhatsApp numbers" htmlFor="sp-wa"><MultiInput id="sp-wa" type="tel" values={form.whatsapp} onChange={set('whatsapp')} addLabel="number" /></Field>
                 <Field label="Emails" error={errors.email} htmlFor="sp-email"><MultiInput id="sp-email" type="email" values={form.email} onChange={set('email')} addLabel="email" /></Field>
                 <Field label="Department" htmlFor="sp-dept"><input id="sp-dept" className="input" value={form.department} onChange={set('department')} /></Field>
+                <Field label="Works under (team lead)" htmlFor="sp-lead" hint="Leave empty if they lead their own work.">
+                    <select id="sp-lead" className="select" value={form.teamLead} onChange={set('teamLead')}>
+                        <option value="">No one</option>
+                        {leads.map((s) => <option key={s.id} value={s.id}>{s.fullName}</option>)}
+                    </select>
+                </Field>
+                <Field label="Position in list" htmlFor="sp-order" hint="1 shows first. Empty: after the numbered ones.">
+                    <input id="sp-order" className="input" type="number" min="1" value={form.sortOrder} onChange={set('sortOrder')} />
+                </Field>
+                <label className="span-2" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
+                    <input type="checkbox" checked={!form.hidden} onChange={(e) => setForm((f) => ({ ...f, hidden: e.target.checked ? 0 : 1 }))} />
+                    Show a card on the Salespersons page
+                </label>
                 <Field label="Employee ID" htmlFor="sp-emp" hint={form.employeeId ? 'Fixed; it cannot be changed.' : 'Given automatically when saved.'}><input id="sp-emp" className="input" value={form.employeeId || 'Auto'} readOnly disabled /></Field>
                 <div className="field span-2">
                     <span className="field-label">Photo</span>
@@ -134,6 +156,7 @@ export default function Salespersons() {
     const [query, setQuery] = useState('');
     const [formPerson, setFormPerson] = useState(false); // false = closed, true = add, object = edit
     const [showBulk, setShowBulk] = useState(false);
+    const [showHidden, setShowHidden] = useState(false); // also show the salespersons whose card is hidden
 
     const partyCounts = useMemo(() => {
         const counts = new Map();
@@ -141,6 +164,7 @@ export default function Salespersons() {
         return counts;
     }, [data]);
 
+    const byId = useMemo(() => new Map((data?.salespersons || []).map((s) => [s.id, s])), [data]);
     const visible = useMemo(() => {
         const words = query.toLowerCase().split(/\s+/).filter(Boolean);
         return (data?.salespersons || []).filter((s) => {
@@ -148,6 +172,17 @@ export default function Salespersons() {
             return words.every((w) => haystack.includes(w));
         });
     }, [data, query]);
+
+    // Cards: one per person who is not in someone's team; team members show inside their lead's card.
+    // A card also shows when the search finds one of its team members.
+    const cards = useMemo(() => {
+        const shown = new Set(visible.map((s) => s.id));
+        const inTeam = (s) => Boolean(s.teamLead && byId.get(s.teamLead));
+        return (data?.salespersons || []).filter((s) => !inTeam(s) && (showHidden || !s.hidden)
+            && (shown.has(s.id) || (data?.salespersons || []).some((m) => m.teamLead === s.id && shown.has(m.id))));
+    }, [data, visible, byId, showHidden]);
+    const hiddenCount = (data?.salespersons || []).filter((s) => s.hidden && !(s.teamLead && byId.get(s.teamLead))).length;
+    const teamOf = (s) => (data?.salespersons || []).filter((m) => m.teamLead === s.id);
 
     const remove = async (person) => {
         const count = partyCounts.get(person.id) || 0;
@@ -167,20 +202,59 @@ export default function Salespersons() {
         }
     };
 
+    // Download, print and share work on the salespersons shown, so the search applies.
+    const outColumns = SALESPERSON_COLUMNS.filter((c) => c.key !== 'fullName');
+    const headers = ['S.No', 'Full Name', ...outColumns.map((c) => c.label), 'Parties'];
+    const toRows = () => visible.map((s, i) => [i + 1, s.fullName, ...outColumns.map((c) => s[c.key] ?? ''), partyCounts.get(s.id) || 0]);
+    const csvName = `salespersons-${todayIso()}.csv`;
+    const nothingShown = visible.length === 0;
+
+    const print = () => printTableReport({
+        title: 'Salespersons',
+        subtitle: `${visible.length} salesperson${visible.length === 1 ? '' : 's'}.`,
+        headers,
+        rows: toRows(),
+        landscape: true
+    });
+
+    // Opens the device's share window with the list as a file; copies the list where that is not supported.
+    const share = async () => {
+        const file = new File([csvBlob(headers, toRows())], csvName, { type: 'text/csv' });
+        try {
+            if (navigator.canShare?.({ files: [file] })) {
+                await navigator.share({ title: 'Salespersons', files: [file] });
+            } else {
+                await navigator.clipboard.writeText([headers, ...toRows()].map((row) => row.join('\t')).join('\n'));
+                showToast(`Copied ${visible.length} salespersons. Paste them in Excel, WhatsApp or email.`);
+            }
+        } catch (err) {
+            if (err.name !== 'AbortError') showToast('Could not share. Use Download instead.', 'error');
+        }
+    };
+
     if (error) return <ErrorState message={error} onRetry={reload} />;
     const salespersons = data?.salespersons;
 
     return (
         <div>
             <PageHeader title="Salespersons" subtitle={salespersons ? `${salespersons.length} on the team` : ''}>
-                <ExportButton filename="salespersons" count={visible.length} getSheets={() => [{ name: 'Salespersons', columns: SALESPERSON_COLUMNS, records: visible }]} />
-                {canBulkUpload(user, 'salespersons') && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Bulk upload</button>}
+                {canBulkUpload(user, 'salespersons') && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Import Excel</button>}
                 {canCreate(user, 'salespersons') && <button type="button" className="btn btn-primary" onClick={() => setFormPerson(true)}><Plus /> Add salesperson</button>}
+                <DownloadMenu base={csvName.replace(/\.csv$/, '')} title="Salespersons" headers={headers} getRows={toRows} disabled={nothingShown} />
+                <FindReplaceButton rows={visible} columns={SALESPERSON_COLUMNS.map(({ key, label }) => ({ key, label }))} canEdit={(s) => canEdit(user, 'salespersons', s)} save={(s, patch) => salespersonsApi.update({ id: s.id, ...patch })} onDone={reload} />
+                <ExportButton filename="salespersons" count={visible.length} getSheets={() => [{ name: 'Salespersons', columns: SALESPERSON_COLUMNS, records: visible }]} />
+                <button type="button" className="btn" onClick={print} disabled={nothingShown}><Printer /> Print</button>
+                <button type="button" className="btn" onClick={share} disabled={nothingShown}><Share2 /> Share</button>
             </PageHeader>
 
             <section className="sales-team-roster">
-                <div className="sales-roster-head"><Users /><div><h2>Sales Department</h2><p>{SALES_DEPARTMENT_NAMES.length} team members</p></div></div>
-                <div className="sales-name-list">{SALES_DEPARTMENT_NAMES.map((name) => <span key={name}>{name}</span>)}</div>
+                <div className="sales-roster-head"><Users /><div><h2>Sales Department</h2><p>{(salespersons || []).length} team members</p></div></div>
+                <div className="sales-name-list">
+                    {(salespersons || []).map((s) => {
+                        const lead = s.teamLead && byId.get(s.teamLead);
+                        return <span key={s.id} className={lead ? 'in-team' : ''} title={lead ? `In ${lead.fullName}'s team` : undefined}>{lead && '↳ '}{s.nickname && s.nickname.length < s.fullName.length ? s.nickname : s.fullName}</span>;
+                    })}
+                </div>
             </section>
 
             {salespersons && salespersons.length > 0 && (
@@ -189,10 +263,15 @@ export default function Salespersons() {
                         <Search aria-hidden="true" />
                         <input className="input" placeholder="Search by name, mobile or department" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search salespersons" />
                     </div>
+                    {hiddenCount > 0 && (
+                        <button type="button" className="btn" onClick={() => setShowHidden((v) => !v)}>
+                            {showHidden ? 'Show selected only' : `Show all (${hiddenCount} hidden)`}
+                        </button>
+                    )}
                 </div>
             )}
 
-            {loading && !salespersons ? <Loading label="Loading salespersons..." /> : visible.length === 0 ? (
+            {loading && !salespersons ? <Loading label="Loading salespersons..." /> : cards.length === 0 ? (
                 <div className="card">
                     <EmptyState
                         icon={Users}
@@ -204,10 +283,10 @@ export default function Salespersons() {
                 </div>
             ) : (
                 <div className="card-grid">
-                    {visible.map((s) => {
+                    {cards.map((s) => {
                         const count = partyCounts.get(s.id) || 0;
                         return (
-                            <article key={s.id} className="card person-card">
+                            <article key={s.id} className="card person-card" style={s.hidden ? { opacity: 0.7, borderStyle: 'dashed' } : undefined} title={s.hidden ? 'Hidden from this page (Edit to show it again)' : undefined}>
                                 <div className="person-top">
                                     <Avatar name={s.fullName} size="lg" src={s.photo} />
                                     <div style={{ minWidth: 0 }}>
@@ -219,6 +298,11 @@ export default function Salespersons() {
                                     <div><Phone aria-hidden="true" /><span><ContactLinks value={s.mobile} /></span></div>
                                     {s.whatsapp && <div><MessageCircle aria-hidden="true" /><span><ContactLinks value={s.whatsapp} kind="wa" /></span></div>}
                                     {s.email && <div><Mail aria-hidden="true" /><span className="truncate">{splitList(s.email).join(', ')}</span></div>}
+                                    {teamOf(s).length > 0 && (
+                                        <div><Users aria-hidden="true" /><span>Team: {teamOf(s).map((m, i) => (
+                                            <span key={m.id}>{i > 0 && ', '}<Link to={`/salespersons/${m.id}`} className="sp-name-link"><b>{m.fullName}</b></Link></span>
+                                        ))}</span></div>
+                                    )}
                                     {(s.department || s.employeeId) && <div><Briefcase aria-hidden="true" /><span>{[s.department, s.employeeId && `ID: ${s.employeeId}`].filter(Boolean).join(' · ')}</span></div>}
                                 </div>
                                 <Link to={`/salespersons/${s.id}`} className="btn btn-sm sp-open"><PhoneCall /> Clients, machines &amp; quotations</Link>
@@ -240,8 +324,9 @@ export default function Salespersons() {
             {formPerson && (
                 <SalespersonForm
                     person={formPerson === true ? null : formPerson}
+                    salespersons={salespersons || []}
                     onClose={() => setFormPerson(false)}
-                    onSaved={() => { setFormPerson(false); reload({ silent: true }); }}
+                    onSaved={(record) => { if (record) setFormPerson(record); reload({ silent: true }); }}
                 />
             )}
             {showBulk && (

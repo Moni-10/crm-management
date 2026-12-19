@@ -19,7 +19,7 @@ const shrinkPhoto = (dataUrl, size = 300) => new Promise((resolve) => {
     img.onerror = () => resolve(dataUrl);
     img.src = dataUrl;
 });
-import { INITIAL, empNumber, formatEmpId, nameKey, numbersOf } from './teamData';
+import { INITIAL, empNumber, formatEmpId, personMatcher } from './teamData';
 
 const EMPTY = { empId: '', name: '', designation: '', phone: '', email: '', location: 'New Delhi, India', photo: '' };
 
@@ -56,13 +56,8 @@ export default function CompanyTeam() {
     };
     // The same person in Salespersons (same number, else same name): the employee ID is shared with it.
     const salespersonOf = useMemo(() => {
-        const byNumber = new Map();
-        const byName = new Map();
-        for (const sp of salespersons) {
-            numbersOf(sp.mobile).forEach((n) => byNumber.set(n, sp));
-            byName.set(nameKey(sp.fullName), sp);
-        }
-        return (person) => numbersOf(person.phone).map((n) => byNumber.get(n)).find(Boolean) || byName.get(nameKey(person.name)) || null;
+        const find = personMatcher(salespersons, (sp) => ({ names: [sp.fullName, sp.nickname], emails: splitList(sp.email), phones: sp.mobile }));
+        return (person) => find({ names: [person.name], emails: splitList(person.email), phones: person.phone });
     }, [salespersons]);
     // A new member gets the next free number of the department's series (Technical 1xx, Sales 2xx, …).
     const nextEmpId = (department) => {

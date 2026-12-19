@@ -177,6 +177,20 @@ table { border-collapse: collapse; width: 100%; }
 }
 .table .sort svg { flex-shrink: 0; }
 
+/* List tables with column filters scroll inside their own box, like a spreadsheet: the headings and search
+   row stay on top, the sideways scrollbar is always at the bottom of the screen, and Actions stays in view. */
+@media (min-width: 701px) {
+    .table-wrap:has(> table > thead.filter-head) {
+        overflow: auto;
+        max-height: calc(100vh - var(--topbar-h) - 44px - 32px); /* until useFitToScreen sets the exact height */
+    }
+    .table-wrap > table > thead.filter-head { position: sticky; top: 0; z-index: 3; }
+    .table-wrap > table > thead.filter-head th { background: var(--surface-2); }
+    .table-wrap:has(> table > thead.filter-head) .actions { position: sticky; right: 0; z-index: 1; background: var(--surface); box-shadow: -6px 0 8px -6px rgba(0, 0, 0, 0.15); }
+    .table-wrap:has(> table > thead.filter-head) th.actions,
+    .table-wrap:has(> table > thead.filter-head) tbody tr:hover .actions { background: var(--surface-2); }
+}
+
 /* Spreadsheet grid (Calling Data): Excel-like gridlines, sticky header, sticky S.No + Party Name + Actions. */
 .sheet-wrap {
     overflow: auto; max-height: calc(100vh - 260px); min-height: 160px;
@@ -193,6 +207,14 @@ table { border-collapse: collapse; width: 100%; }
     font-size: 12px; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; color: var(--text-2);
     border-bottom: 2px solid var(--border-strong);
 }
+/* One record shown as a sheet: Field | Value rows (client details) */
+.client-sheet { max-height: none; min-height: 0; }
+.client-sheet .sheet { width: 100%; }
+.client-sheet tbody th {
+    width: 190px; background: var(--surface-2); font-weight: 600; color: var(--text-2); vertical-align: top;
+}
+.client-sheet tbody td:last-child { white-space: pre-wrap; word-break: break-word; vertical-align: top; }
+.client-sheet .sheet-sno { position: static; vertical-align: top; }
 .sheet tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--surface-2) 55%, var(--surface)); }
 .sheet tbody tr td { background: var(--surface); transition: background-color 0.12s; }
 .sheet tbody tr:hover td { background: var(--primary-soft); }

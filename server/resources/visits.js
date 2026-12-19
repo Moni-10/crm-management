@@ -50,6 +50,7 @@ export const visits = createCrud({
     fields: [
         { key: 'sno', col: 'sno', type: 'int' },
         { key: 'name', col: 'name', required: true },
+        { key: 'salesperson', col: 'salesperson' }, // the salesperson this visit is assigned to (name)
         { key: 'date', col: 'visit_date', type: 'date', required: true },
         { key: 'time', col: 'visit_time' },
         { key: 'mobile', col: 'mobile', required: true },
@@ -59,7 +60,7 @@ export const visits = createCrud({
         { key: 'photo', col: 'photo' } // small JPEG as a data URL
     ],
     orderBy: 't.visit_date DESC, t.visit_time DESC, t.sno DESC',
-    searchCols: ['t.name', 't.mobile', 't.whatsapp', 't.email', 't.location'],
+    searchCols: ['t.name', 't.salesperson', 't.mobile', 't.whatsapp', 't.email', 't.location'],
     // The serial number is given once and never changes.
     afterSave: (conn, id) => conn.query(
         `UPDATE party_visits SET sno = (SELECT n FROM (SELECT COALESCE(MAX(sno), 0) + 1 AS n FROM party_visits) AS last)

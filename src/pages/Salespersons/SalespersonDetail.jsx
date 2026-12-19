@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useFitToScreen } from '../../hooks/useFitToScreen';
+import DownloadMenu from '../../components/bulk/DownloadMenu';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, ChevronLeft, ChevronRight, Cog, Download, FileDown, FileText, Mail, MessageCircle, Pencil, Phone, PhoneCall, Plus, Printer, Search, Share2, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Cog, Eye, FileDown, FileText, Mail, MessageCircle, Pencil, Phone, PhoneCall, Plus, Printer, Search, Share2, Trash2, Upload } from 'lucide-react';
 import { callsApi, quotationsApi, salespersonsApi } from '../../api';
 import { quotationText } from '../Quotations/ShareMenu';
 import { Avatar, Badge, EmptyState, ErrorState, Loading, useConfirm } from '../../components/ui';
@@ -18,9 +20,10 @@ import { FindReplaceButton } from '../../components/filters/FindReplace';
 import { valueReplacer } from '../../components/filters/valueReplacer';
 import { useColumnFilters } from '../../components/filters/useColumnFilters';
 import { printTableReport } from '../../utils/printHtml';
-import { csvBlob, downloadCsv } from '../../utils/spreadsheet';
+import { csvBlob } from '../../utils/spreadsheet';
 import ClientForm from './ClientForm';
 import ClientShareMenu from './ClientShareMenu';
+import ClientView from './ClientView';
 
 // One salesperson's work in one place: every client they called (with the machine the client wants,
 // machine number and contact details) and every quotation they made. Calls are matched on "Handled By"
@@ -112,6 +115,8 @@ const toRow = (c) => {
 };
 
 export default function SalespersonDetail() {
+    // The sheet ends just above the screen bottom (leaving room for the pager), so its scrollbar shows.
+    const sheetRef = useFitToScreen({ gap: 64 });
     const { user } = useAuth();
     const { id } = useParams();
     const { data, loading, error, reload } = useLoad(async () => {
@@ -132,6 +137,8 @@ export default function SalespersonDetail() {
     const [formClient, setFormClient] = useState(null); // null = closed, {} = add, call = edit
     const confirm = useConfirm();
     const closeForm = useCallback(() => setFormClient(null), []);
+    const [viewClient, setViewClient] = useState(null); // client whose details are open (read-only)
+    const closeView = useCallback(() => setViewClient(null), []);
 
     // All of this salesperson's clients; search, filters and pages work on them in the browser.
     useEffect(() => {
@@ -197,7 +204,7 @@ export default function SalespersonDetail() {
                 showToast(`Copied ${shownTotal} clients. Paste them in Excel, WhatsApp or email.`);
             }
         } catch (err) {
-            if (err.name !== 'AbortError') showToast('Could not share. Use Download CSV instead.', 'error');
+            if (err.name !== 'AbortError') showToast('Could not share. Use Download instead.', 'error');
         }
     };
     const importClients = async (records) => {
@@ -268,7 +275,7 @@ export default function SalespersonDetail() {
                     <div className="sp-client-actions">
                         {canCreate(user, 'calls') && canBulkUpload(user, 'calls') && <button type="button" className="btn" onClick={() => setShowImport(true)}><Upload /> Import Excel</button>}
                         {canCreate(user, 'calls') && <button type="button" className="btn btn-primary" onClick={addClient}><Plus /> Add New</button>}
-                        <button type="button" className="btn" onClick={() => downloadCsv(csvName, outHeaders, outRows())} disabled={noneShown}><Download /> Download CSV</button>
+                        <DownloadMenu base={csvName.replace(/\.csv$/, '')} title={`${person.fullName} — Clients`} headers={outHeaders} getRows={outRows} disabled={noneShown} />
                         <FindReplaceButton rows={visibleClients} columns={REPLACE_COLUMNS} canEdit={(c) => canEdit(user, 'calls', c)} save={(c, patch) => callsApi.update({ id: c.id, ...patch })} onDone={() => setRefreshKey((k) => k + 1)} />
                         <ExportButton filename={fileBase} count={shownTotal} getSheets={() => [{ name: 'Clients', columns: OUT_COLUMNS, records: visibleClients }]} />
                         <button type="button" className="btn" onClick={printClients} disabled={noneShown}><Printer /> Print</button>
@@ -302,7 +309,7 @@ export default function SalespersonDetail() {
                         </div>
                     ) : (
                         <>
-                            <div className={`sheet-wrap ${callsLoading ? 'is-loading' : ''}`}>
+                            <div ref={sheetRef} className={`sheet-wrap ${callsLoading ? 'is-loading' : ''}`}>
                                 <table className="sheet">
                                     <FilterHead
                                         columns={CLIENT_COLUMNS}
@@ -340,6 +347,7 @@ export default function SalespersonDetail() {
                                                 <td><VisitList value={c.visitDate} formatDate={formatDate} /></td>
                                                 <td className="sheet-notes" title={c.notes}>{c.notes || '—'}</td>
                                                 <td className="sheet-actions">
+                                                    <button type="button" className="icon-btn sm" onClick={() => setViewClient(c)} title="View details" aria-label={`View ${c.partyName}`}><Eye size={16} /></button>
                                                     <ClientShareMenu client={c} salesperson={person} quotations={data.quotations || []} />
                                                     {canEdit(user, 'calls', c) && <button type="button" className="icon-btn sm" onClick={() => setFormClient(c)} title="Edit" aria-label={`Edit ${c.partyName}`}><Pencil size={16} /></button>}
                                                     {canDelete(user, 'calls') && <button type="button" className="icon-btn sm danger" onClick={() => removeClient(c)} title="Delete" aria-label={`Delete ${c.partyName}`}><Trash2 size={16} /></button>}
@@ -429,6 +437,14 @@ export default function SalespersonDetail() {
                 />
             )}
 
+            {viewClient && (
+                <ClientView
+                    client={viewClient}
+                    onClose={closeView}
+                    onEdit={canEdit(user, 'calls', viewClient) ? () => { setViewClient(null); setFormClient(viewClient); } : null}
+                    onDelete={canDelete(user, 'calls') ? async () => { if (await removeClient(viewClient)) setViewClient(null); } : null}
+                />
+            )}
             {formClient && (
                 <ClientForm
                     client={formClient.id ? formClient : null}

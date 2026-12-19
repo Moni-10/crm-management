@@ -10,7 +10,10 @@ export const salespersonFields = [
     { key: 'department', col: 'department' },
     { key: 'employeeId', col: 'employee_id' },
     { key: 'photo', col: 'photo' },
-    { key: 'notes', col: 'notes' }
+    { key: 'notes', col: 'notes' },
+    { key: 'sortOrder', col: 'sort_order', type: 'int' },
+    { key: 'teamLead', col: 'team_lead' }, // id of the salesperson this one works under
+    { key: 'hidden', col: 'hidden', type: 'int' } // 1 = no card on the Salespersons page
 ];
 
 const base = createCrud({
@@ -19,7 +22,7 @@ const base = createCrud({
     entity: 'salesperson',
     nameOf: (r) => r.fullName,
     fields: salespersonFields,
-    orderBy: 't.full_name'
+    orderBy: 't.sort_order IS NULL, t.sort_order, t.full_name'
 });
 
 // Employee IDs are given by the server and never change.

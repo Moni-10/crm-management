@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import RecordView from '../../components/record/RecordView';
+import RecordShareMenu from '../../components/record/RecordShareMenu';
+import { useFitToScreen } from '../../hooks/useFitToScreen';
+import DownloadMenu from '../../components/bulk/DownloadMenu';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Download, Globe, Pencil, Plus, Printer, Search, Share2, Trash2, Upload } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Eye, Globe, Pencil, Plus, Printer, Search, Share2, Trash2, Upload } from 'lucide-react';
 import { enquiriesApi, salespersonsApi } from '../../api';
 import BulkUploadModal from '../../components/bulk/BulkUploadModal';
 import ExportButton from '../../components/bulk/ExportButton';
@@ -17,7 +21,7 @@ import { useLoad } from '../../hooks/useLoad';
 import { joinList, showToast, todayIso } from '../../utils/helpers';
 import { MultiInput, VisitingCardUpload, hasValue, mergeList, toList } from '../../components/contact/ContactInputs';
 import { printTableReport } from '../../utils/printHtml';
-import { csvBlob, downloadCsv } from '../../utils/spreadsheet';
+import { csvBlob } from '../../utils/spreadsheet';
 import { canBulkUpload, canCreate, canDelete, canEdit } from '../../utils/roleCheck';
 
 // Suggestions only: any other response can be typed in.
@@ -48,6 +52,18 @@ const TABLE_COLUMNS = [
 const labelOf = (key) => TABLE_COLUMNS.find((c) => c.key === key)?.label || key;
 const REPLACE_COLUMNS = TABLE_COLUMNS.filter((c) => c.key !== 'sno'); // columns Find & Replace may change
 
+// Every detail of an enquiry, for the View sheet and the Share message.
+const enquiryDetails = (e) => [
+    { label: 'S.No', value: e.sno },
+    { label: 'Response', value: e.response },
+    { label: 'Date', value: e.date },
+    { label: 'Name', value: e.name },
+    { label: 'Machines', value: e.machine },
+    { label: 'Location', value: e.location },
+    { label: 'Contact No', value: e.contactNo, kind: 'tel' },
+    { label: 'Sales Person', value: e.salesperson },
+    { label: 'Noted', value: e.noted }
+];
 const EXPORT_COLUMNS = [{ key: 'sno', label: 'S.No', type: 'number' }, ...ENQUIRY_COLUMNS];
 
 const emptyForm = () => ({ date: today(), name: '', contactNo: '', location: '', machine: '', response: '', salesperson: '', noted: today() });
@@ -79,10 +95,11 @@ function EnquiryForm({ enquiry, nextSno, salespersonNames, onClose, onSaved }) {
         setError('');
         setBusy(true);
         try {
-            if (editing) await enquiriesApi.update(payload);
-            else await enquiriesApi.create(payload);
+            const record = editing ? await enquiriesApi.update(payload) : await enquiriesApi.create(payload);
             showToast(editing ? 'Enquiry updated' : 'Enquiry added');
-            onSaved();
+            // The form stays open on the saved record, so the next save updates it.
+            if (record?.id) setForm((f) => ({ ...f, id: record.id }));
+            onSaved(record);
         } catch (err) {
             showToast(err.message || 'Could not save', 'error');
         } finally {
@@ -128,6 +145,7 @@ const PAGE_SIZES = [50, 100, 250, 500];
 const unique = (values) => [...new Set(values.filter(Boolean))];
 
 export default function WebsiteEnquiries() {
+    const tableBoxRef = useFitToScreen(); // the table ends just above the screen bottom, so its scrollbar shows
     const confirm = useConfirm();
     const { user } = useAuth();
     const [searchParams] = useSearchParams();
@@ -139,6 +157,7 @@ export default function WebsiteEnquiries() {
     const columnFilter = useColumnFilters();
     const [newestFirst, setNewestFirst] = useState(false);
     const [editing, setEditing] = useState(null); // an enquiry, or 'new'
+    const [viewing, setViewing] = useState(null); // enquiry whose details are open (read-only)
     const [showBulk, setShowBulk] = useState(false);
 
     const [page, setPage] = useState(1);
@@ -221,7 +240,7 @@ export default function WebsiteEnquiries() {
                 showToast(`Copied ${visible.length} enquiries. Paste them in Excel, WhatsApp or email.`);
             }
         } catch (err) {
-            if (err.name !== 'AbortError') showToast('Could not share. Use Download CSV instead.', 'error');
+            if (err.name !== 'AbortError') showToast('Could not share. Use Download instead.', 'error');
         }
     };
 
@@ -237,7 +256,7 @@ export default function WebsiteEnquiries() {
             <PageHeader title="Website Enquiry" subtitle={enquiries ? `${visible.length.toLocaleString('en-IN')} ${filtering ? 'matching' : 'total'} enquiries` : ''}>
                 {canBulkUpload(user, 'enquiries') && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Import Excel</button>}
                 {addButton}
-                <button type="button" className="btn" onClick={() => downloadCsv(csvName, headers, toRows())} disabled={nothingShown}><Download /> Download CSV</button>
+                <DownloadMenu base={csvName.replace(/\.csv$/, '')} title="Website Enquiries" headers={headers} getRows={toRows} disabled={nothingShown} />
                 <FindReplaceButton rows={visible} columns={REPLACE_COLUMNS} canEdit={(e) => canEdit(user, 'enquiries', e)} save={(e, patch) => enquiriesApi.update({ id: e.id, ...patch })} onDone={reload} />
                 <ExportButton filename="website-enquiries" count={visible.length} getSheets={() => [{ name: 'Website Enquiry', columns: EXPORT_COLUMNS, records: visible }]} />
                 <button type="button" className="btn" onClick={print} disabled={nothingShown}><Printer /> Print</button>
@@ -267,7 +286,7 @@ export default function WebsiteEnquiries() {
             ) : (
                 <>
                 <div className="card paged-list" ref={listRef}>
-                    <div className="table-wrap">
+                    <div ref={tableBoxRef} className="table-wrap">
                         <table className="table stack compact">
                             <FilterHead
                                 columns={tableColumns}
@@ -297,6 +316,8 @@ export default function WebsiteEnquiries() {
                                         <td data-label="Noted" style={{ whiteSpace: 'pre-line', overflowWrap: 'break-word' }}>{e.noted || '-'}</td>
                                         <td className="actions">
                                             <div className="row-actions">
+                                                <button type="button" className="icon-btn" onClick={() => setViewing(e)} title="View details" aria-label={`View enquiry ${e.sno}`}><Eye /></button>
+                                                <RecordShareMenu title={`Website enquiry ${e.sno ? `#${e.sno}` : ''} ${e.name || ''}`.trim()} rows={enquiryDetails(e)} phone={e.contactNo} />
                                                 {canEdit(user, 'enquiries', e) && <button type="button" className="icon-btn" onClick={() => setEditing(e)} title="Edit" aria-label={`Edit enquiry ${e.sno}`}><Pencil /></button>}
                                                 {canDelete(user, 'enquiries') && <button type="button" className="icon-btn danger" onClick={() => remove(e)} title="Delete" aria-label={`Delete enquiry ${e.sno}`}><Trash2 /></button>}
                                             </div>
@@ -326,13 +347,22 @@ export default function WebsiteEnquiries() {
                 </>
             )}
 
+            {viewing && (
+                <RecordView
+                    title={`Website enquiry ${viewing.sno ? `#${viewing.sno}` : ''} ${viewing.name || ''}`.trim()}
+                    rows={enquiryDetails(viewing)}
+                    onClose={() => setViewing(null)}
+                    onEdit={canEdit(user, 'enquiries', viewing) ? () => { setEditing(viewing); setViewing(null); } : null}
+                    onDelete={canDelete(user, 'enquiries') ? () => { const v = viewing; setViewing(null); remove(v); } : null}
+                />
+            )}
             {editing && (
                 <EnquiryForm
                     enquiry={editing === 'new' ? null : editing}
                     nextSno={nextSno}
                     salespersonNames={salespersonNames}
                     onClose={() => setEditing(null)}
-                    onSaved={() => { setEditing(null); reload({ silent: true }); }}
+                    onSaved={(record) => { if (record) setEditing(record); reload({ silent: true }); }}
                 />
             )}
             {showBulk && (

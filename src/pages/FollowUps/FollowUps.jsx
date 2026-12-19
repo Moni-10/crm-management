@@ -116,7 +116,7 @@ export default function FollowUps() {
                     parties={data.parties}
                     salespersons={data.salespersons}
                     onClose={() => setModal(null)}
-                    onSaved={() => { setModal(null); reload({ silent: true }); }}
+                    onSaved={() => reload({ silent: true })}
                 />
             )}
         </div>

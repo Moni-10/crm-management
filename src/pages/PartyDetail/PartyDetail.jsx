@@ -244,7 +244,7 @@ export default function PartyDetail() {
                     party={party}
                     salespersons={salespersons}
                     onClose={() => setEditing(false)}
-                    onSaved={() => { setEditing(false); reload({ silent: true }); }}
+                    onSaved={() => reload({ silent: true })}
                 />
             )}
         </div>

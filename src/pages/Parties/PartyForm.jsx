@@ -41,10 +41,11 @@ const EMPTY_MACHINE = { name: '', category: '', model: '', quantity: 1, purchase
  * Add / edit a party, including the machines it has bought.
  *   party        - existing party (with its machines) when editing, null when adding
  *   salespersons - options for the "Assigned salesperson" select
- *   onSaved      - called after everything is saved
+ *   onSaved      - called after everything is saved (the form stays open showing the saved party)
  */
-export default function PartyForm({ party, salespersons, onClose, onSaved }) {
+export default function PartyForm({ party: initialParty, salespersons, onClose, onSaved }) {
     const { user } = useAuth();
+    const [party, setParty] = useState(initialParty || null); // the party as stored
     const editing = Boolean(party);
     // A member's party can hold machines someone else added: show those, but leave them alone.
     const machineLocked = (m) => Boolean(m.id) && !canEdit(user, 'parties', m);
@@ -146,7 +147,11 @@ export default function PartyForm({ party, salespersons, onClose, onSaved }) {
                 : await partiesApi.create(payload);
             await saveMachines(saved.id);
             showToast(editing ? 'Party updated' : 'Party added');
-            onSaved();
+            // Stay open on the stored party (with machine ids), so the next save updates it.
+            const stored = await partiesApi.get(saved.id).catch(() => ({ ...saved, machines: party?.machines || [] }));
+            setParty(stored);
+            setMachines((stored.machines || []).map((m) => ({ ...m })));
+            onSaved(stored);
         } catch (error) {
             showToast(error.message || 'Could not save the party', 'error');
         } finally {
@@ -295,7 +300,7 @@ export default function PartyForm({ party, salespersons, onClose, onSaved }) {
                 hint="One row per party, in any layout: columns are matched by their headings or by what they hold; anything else goes into Remarks. Salesperson can be a name, nickname, mobile or employee ID."
                 readOptions={PARTY_READ_OPTIONS}
                 onUpload={(records) => partiesApi.bulkCreate(preparePartyRows(records))}
-                onDone={onSaved}
+                onDone={() => { onSaved(); onClose(); }}
                 onClose={() => setShowExcel(false)}
             />
         )}

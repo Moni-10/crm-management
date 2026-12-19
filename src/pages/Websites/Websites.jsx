@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
+import RecordView from '../../components/record/RecordView';
+import RecordShareMenu from '../../components/record/RecordShareMenu';
 import { useSearchParams } from 'react-router-dom';
-import { AppWindow, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { AppWindow, Eye, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { websitesApi } from '../../api';
 import { EmptyState, ErrorState, Field, Loading, Modal, PageHeader, useConfirm } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
@@ -9,6 +11,14 @@ import { formatDate, showToast } from '../../utils/helpers';
 import { canCreate, canDelete, canEdit } from '../../utils/roleCheck';
 
 const EMPTY = { name: '', url: '', renewalDate: '', notes: '' };
+
+// Every detail of a website, for the View sheet and the Share message.
+const websiteDetails = (w) => [
+    { label: 'Name', value: w.name },
+    { label: 'Link', value: w.url, kind: 'web' },
+    { label: 'Renewal date', value: w.renewalDate ? formatDate(w.renewalDate) : '' },
+    { label: 'Notes', value: w.notes }
+];
 
 // People type "example.com"; a link needs the https:// in front.
 const toLink = (url) => (/^https?:\/\//i.test(url) ? url : `https://${url}`);
@@ -28,10 +38,11 @@ function WebsiteForm({ website, onClose, onSaved }) {
         setBusy(true);
         try {
             const data = { ...form, name, url: form.url.trim() };
-            if (editing) await websitesApi.update(data);
-            else await websitesApi.create(data);
+            const record = editing ? await websitesApi.update(data) : await websitesApi.create(data);
             showToast(editing ? 'Website updated' : 'Website added');
-            onSaved();
+            // The form stays open on the saved record, so the next save updates it.
+            if (record?.id) setForm((f) => ({ ...f, id: record.id }));
+            onSaved(record);
         } catch (err) {
             showToast(err.message || 'Could not save', 'error');
         } finally {
@@ -70,6 +81,7 @@ export default function Websites() {
     const { data: websites, loading, error, reload } = useLoad(() => websitesApi.list());
     const [query, setQuery] = useState(() => searchParams.get('q') || '');
     const [editing, setEditing] = useState(null); // a website, or 'new'
+    const [viewing, setViewing] = useState(null); // website whose details are open (read-only)
 
     const visible = useMemo(() => {
         const words = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -126,6 +138,8 @@ export default function Websites() {
                                         <td data-label="Notes" style={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{w.notes || '-'}</td>
                                         <td className="actions">
                                             <div className="row-actions">
+                                                <button type="button" className="icon-btn" onClick={() => setViewing(w)} title="View details" aria-label={`View ${w.name}`}><Eye /></button>
+                                                <RecordShareMenu title={w.name} rows={websiteDetails(w)} />
                                                 {canEdit(user, 'websites', w) && <button type="button" className="icon-btn" onClick={() => setEditing(w)} title="Edit" aria-label={`Edit ${w.name}`}><Pencil /></button>}
                                                 {canDelete(user, 'websites') && <button type="button" className="icon-btn danger" onClick={() => remove(w)} title="Delete" aria-label={`Delete ${w.name}`}><Trash2 /></button>}
                                             </div>
@@ -138,11 +152,20 @@ export default function Websites() {
                 )}
             </div>
 
+            {viewing && (
+                <RecordView
+                    title={viewing.name}
+                    rows={websiteDetails(viewing)}
+                    onClose={() => setViewing(null)}
+                    onEdit={canEdit(user, 'websites', viewing) ? () => { setEditing(viewing); setViewing(null); } : null}
+                    onDelete={canDelete(user, 'websites') ? () => { const v = viewing; setViewing(null); remove(v); } : null}
+                />
+            )}
             {editing && (
                 <WebsiteForm
                     website={editing === 'new' ? null : editing}
                     onClose={() => setEditing(null)}
-                    onSaved={() => { setEditing(null); reload({ silent: true }); }}
+                    onSaved={(record) => { if (record) setEditing(record); reload({ silent: true }); }}
                 />
             )}
         </div>

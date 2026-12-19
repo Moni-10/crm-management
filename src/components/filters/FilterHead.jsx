@@ -68,7 +68,7 @@ export function FilterHead({ columns, filter, loadValues, before = [], after = [
                             </th>
                         );
                     })}
-                    {after.map((cell) => <th key={cell.key} />)}
+                    {after.map((cell) => <th key={cell.key} className={cell.props?.className} />)}
                 </tr>
             )}
             {openColumn && createPortal(
