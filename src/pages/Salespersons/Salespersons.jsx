@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Briefcase, ImagePlus, Mail, MessageCircle, Pencil, Phone, PhoneCall, Plus, Printer, Search, Share2, Trash2, Upload, Users } from 'lucide-react';
+import { Briefcase, ImagePlus, Mail, MessageCircle, Pencil, Phone, PhoneCall, Plus, Printer, Search, Share2, Trash2, Users } from 'lucide-react';
 import { partiesApi, salespersonsApi } from '../../api';
 import BulkUploadModal from '../../components/bulk/BulkUploadModal';
+import ImportButtons from '../../components/bulk/ImportButtons';
 import ExportButton from '../../components/bulk/ExportButton';
 import DownloadMenu from '../../components/bulk/DownloadMenu';
 import { FindReplaceButton } from '../../components/filters/FindReplace';
@@ -155,7 +156,7 @@ export default function Salespersons() {
     });
     const [query, setQuery] = useState('');
     const [formPerson, setFormPerson] = useState(false); // false = closed, true = add, object = edit
-    const [showBulk, setShowBulk] = useState(false);
+    const [showBulk, setShowBulk] = useState(null); // 'excel' or 'word' while the import is open
     const [showHidden, setShowHidden] = useState(false); // also show the salespersons whose card is hidden
 
     const partyCounts = useMemo(() => {
@@ -238,7 +239,7 @@ export default function Salespersons() {
     return (
         <div>
             <PageHeader title="Salespersons" subtitle={salespersons ? `${salespersons.length} on the team` : ''}>
-                {canBulkUpload(user, 'salespersons') && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Import Excel</button>}
+                {canBulkUpload(user, 'salespersons') && <ImportButtons onPick={setShowBulk} />}
                 {canCreate(user, 'salespersons') && <button type="button" className="btn btn-primary" onClick={() => setFormPerson(true)}><Plus /> Add salesperson</button>}
                 <DownloadMenu base={csvName.replace(/\.csv$/, '')} title="Salespersons" headers={headers} getRows={toRows} disabled={nothingShown} />
                 <FindReplaceButton rows={visible} columns={SALESPERSON_COLUMNS.map(({ key, label }) => ({ key, label }))} canEdit={(s) => canEdit(user, 'salespersons', s)} save={(s, patch) => salespersonsApi.update({ id: s.id, ...patch })} onDone={reload} />
@@ -331,11 +332,12 @@ export default function Salespersons() {
             )}
             {showBulk && (
                 <BulkUploadModal
+                    kind={showBulk}
                     title="Bulk upload salespersons"
                     columns={SALESPERSON_COLUMNS}
                     onUpload={salespersonsApi.bulkCreate}
                     onDone={() => reload({ silent: true })}
-                    onClose={() => setShowBulk(false)}
+                    onClose={() => setShowBulk(null)}
                 />
             )}
         </div>

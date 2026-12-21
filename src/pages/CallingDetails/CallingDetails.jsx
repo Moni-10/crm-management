@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, Edit2, Plus, Printer, Share2, Trash2, Upload, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Edit2, Plus, Printer, Share2, Trash2, X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { callsApi, salespersonsApi } from '../../api';
 import { MultiInput, VisitList, VisitingCardUpload, isEmail, mergeList, toIsoDate, toList } from '../../components/contact/ContactInputs';
 import { joinList, showToast as toast, splitList } from '../../utils/helpers';
-import { SPREADSHEET_ACCEPT, parseVcf } from '../../utils/spreadsheet';
+import { SPREADSHEET_ACCEPT, parseVcf, readSpreadsheet, rowsToObjects } from '../../utils/spreadsheet';
+import { WORD_ACCEPT, isWordFile } from '../../utils/wordFile';
+import ImportButtons from '../../components/bulk/ImportButtons';
 import { useAuth } from '../../context/AuthContext';
 import { canBulkUpload, canCreate, canDelete, canEdit } from '../../utils/roleCheck';
 import { printTableReport } from '../../utils/printHtml';
@@ -199,7 +201,7 @@ export default function CallingDetails() {
     // Opened from the header search (?q=9876543210) or from a salesperson's page (?new=1&handledBy=Rahul).
     const [searchParams] = useSearchParams();
     const [showForm, setShowForm] = useState(() => searchParams.get('new') === '1' && canCreate(user, 'calls'));
-    const [showImport, setShowImport] = useState(false);
+    const [showImport, setShowImport] = useState(null); // 'excel' or 'word' while the import is open
     const [editingId, setEditingId] = useState(null);
     const [formData, setFormData] = useState(() => ({ ...emptyForm(), handledBy: searchParams.get('handledBy') || '' }));
     const [salespersonNames, setSalespersonNames] = useState([]);
@@ -320,7 +322,9 @@ export default function CallingDetails() {
             const { read, utils, SSF } = await import('xlsx');
             parseDateCode = SSF.parse_date_code;
             let sheetRows;
-            if (/\.(vcf|vcard)$/i.test(file.name)) {
+            if (isWordFile(file)) {
+                sheetRows = rowsToObjects(await readSpreadsheet(file));
+            } else if (/\.(vcf|vcard)$/i.test(file.name)) {
                 // Phone contacts: one call row per contact, under the same headings as the sheet.
                 const [, ...contacts] = parseVcf(await file.text());
                 sheetRows = contacts.map(([name, company, phones, emails, address, city, state, notes]) => ({
@@ -345,7 +349,7 @@ export default function CallingDetails() {
                 created += res.created;
                 errors.push(...res.errors);
             }
-            setShowImport(false);
+            setShowImport(null);
             setNotice({
                 type: errors.length ? 'error' : 'success',
                 text: `Imported ${created.toLocaleString('en-IN')} call(s) into the database${errors.length ? `, ${errors.length} row(s) skipped` : ''}.`,
@@ -494,9 +498,7 @@ export default function CallingDetails() {
 
             <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
                 {canBulkUpload(user, 'calls') && (
-                    <button className="btn" onClick={() => setShowImport(!showImport)} disabled={busy} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <Upload size={18} /> Import Excel
-                    </button>
+                    <ImportButtons onPick={(kind) => setShowImport(showImport === kind ? null : kind)} disabled={busy} />
                 )}
                 <button className="btn" onClick={handleExportExcel} disabled={busy || result.total === 0} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <Download size={18} /> Export
@@ -516,16 +518,17 @@ export default function CallingDetails() {
 
             {showImport && (
                 <div style={{ padding: 20, background: 'var(--primary-soft)', border: '1px solid var(--primary)', borderRadius: 10, marginBottom: 20 }}>
-                    <h3 style={{ marginTop: 0 }}>📊 Import from Excel</h3>
+                    <h3 style={{ marginTop: 0 }}>📊 Import from {showImport === 'word' ? 'Word' : 'Excel'}</h3>
                     <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-2)' }}>
+                        {showImport === 'word' && 'The Word file (.docx or .doc) must have the list in a table. '}
                         The first row must have headings like <b>Party Name, Nick Name, Contact Person, Mobile, WhatsApp, Email, City,
                         Call Date, Call Time, Duration (mins), Machine Interest, Call Type, Handled By, Notes</b>. Only Party Name is required.
                         Rows are saved straight into the database, so sheets with lakhs of rows are fine.
                     </p>
                     <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                        <input type="file" accept={SPREADSHEET_ACCEPT} onChange={handleImportExcel} disabled={busy} />
+                        <input type="file" accept={showImport === 'word' ? WORD_ACCEPT : SPREADSHEET_ACCEPT} onChange={handleImportExcel} disabled={busy} />
                         <button className="btn" onClick={downloadTemplate}>Download Template</button>
-                        <button className="btn" onClick={() => setShowImport(false)}>Close</button>
+                        <button className="btn" onClick={() => setShowImport(null)}>Close</button>
                     </div>
                 </div>
             )}

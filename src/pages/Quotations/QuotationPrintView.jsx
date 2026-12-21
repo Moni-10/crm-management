@@ -4,12 +4,11 @@ import {
     buildSheetHtml,
     DEFAULT_CALIBRATION,
     loadCalibration,
-    quotationTotals,
     saveCalibration
 } from '../../components/quotation/quotationSheet';
 import { attachEditing } from '../../components/quotation/sheetEditing';
 import { Modal, PageHeader, useConfirm } from '../../components/ui';
-import { addFormatTexts, companyChange, FORMAT_GROUPS, QUOTATION_FORMATS, suggestFormats } from '../../config/quotationFormats';
+import { companyChange } from '../../config/quotationFormats';
 import { useCompany } from '../../context/CompanyContext';
 
 const PAGE_W = 794; // A4 width in CSS pixels
@@ -148,16 +147,6 @@ export default function QuotationPrintView({ data: initial, companies = [], onSa
         else if (await chooseCompany(id)) pendingPrint.current = { withLetterhead: false };
     };
 
-    // The machines and prices stay; the heading, specifications and features of the format are added.
-    const chooseFormat = async (id) => {
-        const current = commit();
-        if (current.details && !(await confirm({ title: 'Change the format?', message: 'The heading, specifications and features on the sheet are replaced. Machines and prices stay.', confirmLabel: 'Change format' }))) return;
-        const next = addFormatTexts(current, QUOTATION_FORMATS.find((f) => f.id === id));
-        change({ ...next, totalAmount: quotationTotals(next).grand });
-        if (!onChange) setDirty(true);
-    };
-    const suggested = useMemo(() => suggestFormats(data), [data]);
-
     const back = async () => {
         const before = latest.current;
         const unsaved = !onChange && (commit() !== before || dirty);
@@ -221,26 +210,10 @@ export default function QuotationPrintView({ data: initial, companies = [], onSa
                 </span>
             </div>
 
-            {editable && !data.details && (
-                <div className="print-hint format-hint">
-                    <Info aria-hidden="true" />
-                    <span>This quotation has only the machine and price. For the full quotation (heading, working width, special features), <strong>choose the quotation format below</strong>. Your machines and prices stay.</span>
-                </div>
-            )}
-
             <div className="print-toolbar">
                 <select className="select issuer-select" value={companyId} disabled={!editable} onChange={(e) => chooseCompany(Number(e.target.value))} aria-label="Quotation from (our company)" title="Quotation from (our company)">
                     {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
-                {editable && (
-                    <select className={data.details ? 'select format-select' : 'select format-select needed'} value="" onChange={(e) => chooseFormat(e.target.value)} aria-label="Quotation format">
-                        <option value="" disabled>{data.details ? 'Change format...' : 'Choose the quotation format...'}</option>
-                        {suggested.length > 0 && <optgroup label="Suggested for this machine">{suggested.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</optgroup>}
-                        {FORMAT_GROUPS.map(({ group, formats }) => (
-                            <optgroup key={group} label={group}>{formats.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</optgroup>
-                        ))}
-                    </select>
-                )}
                 <div className="segmented" role="group" aria-label="Preview mode">
                     <button type="button" className={view === 'sheet' ? 'active' : ''} onClick={() => setView('sheet')}>Full sheet</button>
                     <button type="button" className={view === 'print' ? 'active' : ''} onClick={() => setView('print')}>Print only</button>

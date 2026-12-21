@@ -4,9 +4,10 @@ import RecordShareMenu from '../../components/record/RecordShareMenu';
 import { useFitToScreen } from '../../hooks/useFitToScreen';
 import DownloadMenu from '../../components/bulk/DownloadMenu';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Eye, Globe, Pencil, Plus, Printer, Search, Share2, Trash2, Upload } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Eye, Globe, Pencil, Plus, Printer, Search, Share2, Trash2 } from 'lucide-react';
 import { enquiriesApi, salespersonsApi } from '../../api';
 import BulkUploadModal from '../../components/bulk/BulkUploadModal';
+import ImportButtons from '../../components/bulk/ImportButtons';
 import ExportButton from '../../components/bulk/ExportButton';
 import { distinctValues, filterRows } from '../../components/filters/columnFilters';
 import { FilterChips, FilterHead } from '../../components/filters/FilterHead';
@@ -158,7 +159,7 @@ export default function WebsiteEnquiries() {
     const [newestFirst, setNewestFirst] = useState(false);
     const [editing, setEditing] = useState(null); // an enquiry, or 'new'
     const [viewing, setViewing] = useState(null); // enquiry whose details are open (read-only)
-    const [showBulk, setShowBulk] = useState(false);
+    const [showBulk, setShowBulk] = useState(null); // 'excel' or 'word' while the import is open
 
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
@@ -254,7 +255,7 @@ export default function WebsiteEnquiries() {
     return (
         <div>
             <PageHeader title="Website Enquiry" subtitle={enquiries ? `${visible.length.toLocaleString('en-IN')} ${filtering ? 'matching' : 'total'} enquiries` : ''}>
-                {canBulkUpload(user, 'enquiries') && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Import Excel</button>}
+                {canBulkUpload(user, 'enquiries') && <ImportButtons onPick={setShowBulk} />}
                 {addButton}
                 <DownloadMenu base={csvName.replace(/\.csv$/, '')} title="Website Enquiries" headers={headers} getRows={toRows} disabled={nothingShown} />
                 <FindReplaceButton rows={visible} columns={REPLACE_COLUMNS} canEdit={(e) => canEdit(user, 'enquiries', e)} save={(e, patch) => enquiriesApi.update({ id: e.id, ...patch })} onDone={reload} />
@@ -367,12 +368,13 @@ export default function WebsiteEnquiries() {
             )}
             {showBulk && (
                 <BulkUploadModal
+                    kind={showBulk}
                     title="Import website enquiries"
                     columns={ENQUIRY_COLUMNS}
                     hint="S.No is given automatically: new rows continue after the last number."
                     onUpload={enquiriesApi.bulkCreate}
                     onDone={() => reload({ silent: true })}
-                    onClose={() => setShowBulk(false)}
+                    onClose={() => setShowBulk(null)}
                 />
             )}
         </div>

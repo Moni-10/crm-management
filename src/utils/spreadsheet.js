@@ -1,5 +1,6 @@
-// Reads a spreadsheet (Excel, OpenOffice, CSV, text) or a contacts file (.vcf) into a plain array of rows
-// (each row is an array of cell values).
+// Reads a spreadsheet (Excel, OpenOffice, CSV, text), a table in a Word file or a contacts file (.vcf)
+// into a plain array of rows (each row is an array of cell values).
+import { isWordFile, readWord, wordRows } from './wordFile';
 
 // Minimal RFC 4180 CSV parser: quoted fields, escaped quotes and newlines inside quotes.
 export function parseCsv(text, delimiter = ',') {
@@ -82,7 +83,14 @@ export function parseVcf(text) {
     return rows;
 }
 
+// Rows with the first one as headings -> objects, as sheet_to_json gives them.
+export function rowsToObjects([head = [], ...rows]) {
+    const names = head.map((h, i) => String(h ?? '').trim() || `Column ${i + 1}`);
+    return rows.map((r) => Object.fromEntries(names.map((n, i) => [n, r[i] ?? ''])));
+}
+
 export async function readSpreadsheet(file) {
+    if (isWordFile(file)) return wordRows(await readWord(file));
     const name = file.name.toLowerCase();
     if (/\.(vcf|vcard)$/.test(name)) return parseVcf(await file.text());
     if (/\.(csv|tsv|txt|tab|prn)$/.test(name) || file.type.startsWith('text/plain') || file.type === 'text/csv') {

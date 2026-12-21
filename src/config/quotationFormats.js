@@ -10,6 +10,13 @@ import { FORMAT_GROUPS } from './quotationFormatList';
 export { FORMAT_GROUPS };
 export const QUOTATION_FORMATS = FORMAT_GROUPS.flatMap((g) => g.formats);
 
+// The ready-made format a quotation uses: its id, 'own' for a text of your own, '' for the short format.
+export function formatOf({ details }) {
+    if (!details) return '';
+    if (QUOTATION_FORMATS.some((f) => f.id === details.format)) return details.format;
+    return QUOTATION_FORMATS.find((f) => f.details.heading && f.details.heading === details.heading)?.id || 'own';
+}
+
 export const EMPTY_DETAILS = { heading: '', sections: [{ title: '', text: '' }], optional: [] };
 
 // Bank details belong to one company, so they are only filled in on that company's quotations.
@@ -34,7 +41,7 @@ export function companyChange(quotation, companyId) {
 export function applyFormat(quotation, format) {
     const next = {
         ...quotation,
-        details: structuredClone(format.details),
+        details: { ...structuredClone(format.details), format: format.id },
         machineDetails: structuredClone(format.items),
         discount: 0,
         gstTax: format.gstTax || 0,

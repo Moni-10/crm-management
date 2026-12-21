@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFitToScreen } from '../../hooks/useFitToScreen';
 import DownloadMenu from '../../components/bulk/DownloadMenu';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, ChevronLeft, ChevronRight, Cog, Eye, FileDown, FileText, Mail, MessageCircle, Pencil, Phone, PhoneCall, Plus, Printer, Search, Share2, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Cog, Eye, FileDown, FileText, Mail, MessageCircle, Pencil, Phone, PhoneCall, Plus, Printer, Search, Share2, Trash2 } from 'lucide-react';
 import { callsApi, quotationsApi, salespersonsApi } from '../../api';
 import { quotationText } from '../Quotations/ShareMenu';
 import { Avatar, Badge, EmptyState, ErrorState, Loading, useConfirm } from '../../components/ui';
@@ -13,6 +13,7 @@ import { formatCompactCurrency, formatCurrency, formatDate, mailtoUrl, showToast
 import { canBulkUpload, canCreate, canDelete, canEdit, canView } from '../../utils/roleCheck';
 import { ContactLinks, ImageThumbs, VisitList, contactColumnGuesser, sortVisits } from '../../components/contact/ContactInputs';
 import BulkUploadModal from '../../components/bulk/BulkUploadModal';
+import ImportButtons from '../../components/bulk/ImportButtons';
 import ExportButton from '../../components/bulk/ExportButton';
 import { distinctValues, filterRows } from '../../components/filters/columnFilters';
 import { FilterChips, FilterHead } from '../../components/filters/FilterHead';
@@ -128,7 +129,7 @@ export default function SalespersonDetail() {
     const [searchText, setSearchText] = useState('');
     const [page, setPage] = useState(1);
     const [calls, setCalls] = useState({ items: [], total: 0 });
-    const [showImport, setShowImport] = useState(false);
+    const [showImport, setShowImport] = useState(null); // 'excel' or 'word' while the import is open
     const columnFilter = useColumnFilters(() => setPage(1));
     const { filters } = columnFilter;
     const [callsLoading, setCallsLoading] = useState(true);
@@ -273,7 +274,7 @@ export default function SalespersonDetail() {
             {tab === 'clients' ? (
                 <>
                     <div className="sp-client-actions">
-                        {canCreate(user, 'calls') && canBulkUpload(user, 'calls') && <button type="button" className="btn" onClick={() => setShowImport(true)}><Upload /> Import Excel</button>}
+                        {canCreate(user, 'calls') && canBulkUpload(user, 'calls') && <ImportButtons onPick={setShowImport} />}
                         {canCreate(user, 'calls') && <button type="button" className="btn btn-primary" onClick={addClient}><Plus /> Add New</button>}
                         <DownloadMenu base={csvName.replace(/\.csv$/, '')} title={`${person.fullName} — Clients`} headers={outHeaders} getRows={outRows} disabled={noneShown} />
                         <FindReplaceButton rows={visibleClients} columns={REPLACE_COLUMNS} canEdit={(c) => canEdit(user, 'calls', c)} save={(c, patch) => callsApi.update({ id: c.id, ...patch })} onDone={() => setRefreshKey((k) => k + 1)} />
@@ -427,13 +428,14 @@ export default function SalespersonDetail() {
 
             {showImport && (
                 <BulkUploadModal
+                    kind={showImport}
                     title={`Bulk upload clients for ${person.fullName}`}
                     columns={IMPORT_COLUMNS}
                     hint={`Every row is saved as ${person.fullName}'s client. Any layout: columns are matched by their headings or by what they hold (numbers, emails); anything else goes into Notes.`}
                     readOptions={IMPORT_READ_OPTIONS}
                     onUpload={importClients}
                     onDone={() => setRefreshKey((k) => k + 1)}
-                    onClose={() => setShowImport(false)}
+                    onClose={() => setShowImport(null)}
                 />
             )}
 

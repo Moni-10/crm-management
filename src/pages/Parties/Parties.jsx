@@ -5,9 +5,10 @@ import RecordShareMenu from '../../components/record/RecordShareMenu';
 import { useFitToScreen } from '../../hooks/useFitToScreen';
 import DownloadMenu from '../../components/bulk/DownloadMenu';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, Building2, Eye, FileSpreadsheet, Pencil, Plus, Printer, Search, Share2, Trash2, Upload } from 'lucide-react';
+import { ArrowDown, ArrowUp, Building2, Eye, FileSpreadsheet, Pencil, Plus, Printer, Search, Share2, Trash2 } from 'lucide-react';
 import { callsApi, importedDataApi, partiesApi, salespersonsApi } from '../../api';
 import BulkUploadModal from '../../components/bulk/BulkUploadModal';
+import ImportButtons from '../../components/bulk/ImportButtons';
 import ExportButton from '../../components/bulk/ExportButton';
 import { Badge, EmptyState, ErrorState, Loading, PageHeader, useConfirm } from '../../components/ui';
 import { distinctValues, filterRows } from '../../components/filters/columnFilters';
@@ -143,7 +144,7 @@ export default function Parties() {
     // false = closed, true = add, object = edit
     const [formParty, setFormParty] = useState(false);
     const [viewing, setViewing] = useState(null); // row whose details are open (read-only)
-    const [showBulk, setShowBulk] = useState(false);
+    const [showBulk, setShowBulk] = useState(null); // 'excel' or 'word' while the import is open
     // Add New / a salesperson client's edit: the same form as on a salesperson's page. null = closed, {} = add.
     const [formClient, setFormClient] = useState(searchParams.get('add') === '1' && canCreate(user, 'calls') ? {} : null);
 
@@ -299,7 +300,7 @@ export default function Parties() {
     return (
         <div>
             <PageHeader title="Parties" subtitle={parties ? `${partyCount} parties + ${clientCount} salesperson clients` : ''}>
-                {canCreate(user, 'parties') && canBulkUpload(user, 'parties') && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Import Excel</button>}
+                {canCreate(user, 'parties') && canBulkUpload(user, 'parties') && <ImportButtons onPick={setShowBulk} />}
                 {canCreate(user, 'calls') && <button type="button" className="btn btn-primary" onClick={() => setFormClient({})}><Plus /> Add New</button>}
                 <FindReplaceButton rows={visible} columns={REPLACE_COLUMNS} canEdit={canEditRow} save={saveReplaced} onDone={reload} />
                 <DownloadMenu base={csvName.replace(/\.csv$/, '')} title="Parties" headers={headers} getRows={toRows} disabled={nothingShown} />
@@ -478,13 +479,14 @@ export default function Parties() {
             )}
             {showBulk && (
                 <BulkUploadModal
+                    kind={showBulk}
                     title="Bulk upload parties"
                     columns={PARTY_COLUMNS}
                     hint="Any layout: columns are matched by their headings or by what they hold (numbers, emails); anything else goes into Remarks. Salesperson can be a name, nickname, mobile or employee ID of an existing salesperson."
                     readOptions={PARTY_READ_OPTIONS}
                     onUpload={(records) => partiesApi.bulkCreate(preparePartyRows(records))}
                     onDone={() => reload({ silent: true })}
-                    onClose={() => setShowBulk(false)}
+                    onClose={() => setShowBulk(null)}
                 />
             )}
         </div>

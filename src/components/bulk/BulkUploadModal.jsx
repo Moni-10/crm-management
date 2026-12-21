@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { Download } from 'lucide-react';
 import { Modal } from '../ui';
+import { downloadWord } from '../../utils/tableDownload';
+import { WORD_ACCEPT } from '../../utils/wordFile';
 import { SPREADSHEET_ACCEPT, downloadCsv, readSpreadsheet, rowsToRecords } from '../../utils/spreadsheet';
 
 /**
  * Generic "upload a spreadsheet" dialog.
  *
  * props:
+ *   kind       - 'excel' (default) or 'word': which files the dialog asks for
  *   title      - dialog title, e.g. "Bulk upload parties"
  *   columns    - [{ key, label, example, required? }] describing the accepted columns
  *   onUpload   - async (records) => { created, failed, errors: [{ row, message }] }
@@ -15,7 +18,7 @@ import { SPREADSHEET_ACCEPT, downloadCsv, readSpreadsheet, rowsToRecords } from 
  *   hint       - optional extra line shown under the column list
  *   readOptions - optional rowsToRecords options, to read files in any layout (see utils/spreadsheet.js)
  */
-export default function BulkUploadModal({ title, columns, onUpload, onClose, onDone, hint, readOptions }) {
+export default function BulkUploadModal({ kind = 'excel', title, columns, onUpload, onClose, onDone, hint, readOptions }) {
     const [parsed, setParsed] = useState(null);
     const [fileName, setFileName] = useState('');
     const [error, setError] = useState('');
@@ -23,7 +26,14 @@ export default function BulkUploadModal({ title, columns, onUpload, onClose, onD
     const [result, setResult] = useState(null);
     const [skipped, setSkipped] = useState([]); // files that could not be used, with the reason
 
-    const templateName = `${title.replace(/^Bulk upload\s*/i, '').toLowerCase().replace(/\s+/g, '-')}-template.csv`;
+    const word = kind === 'word';
+    const templateName = `${title.replace(/^Bulk upload\s*/i, '').toLowerCase().replace(/\s+/g, '-')}-template`;
+    const downloadTemplate = () => {
+        const headers = columns.map((c) => c.label);
+        const rows = [columns.map((c) => c.example ?? '')];
+        if (word) downloadWord(templateName, title.replace(/^Bulk upload\s*/i, ''), headers, rows);
+        else downloadCsv(`${templateName}.csv`, headers, rows);
+    };
 
     // One or more files: their rows are put together and uploaded at once. A file that cannot be used
     // is skipped (and named); the others still go through.
@@ -80,7 +90,7 @@ export default function BulkUploadModal({ title, columns, onUpload, onClose, onD
     return (
         <Modal
             size="lg"
-            title={title}
+            title={word ? `${title} (Word)` : title}
             onClose={handleClose}
             footer={(
                 <>
@@ -95,7 +105,7 @@ export default function BulkUploadModal({ title, columns, onUpload, onClose, onD
         >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 <p>
-                    Upload an Excel file (.xlsx, .xls), OpenOffice (.ods), CSV, text or contacts (.vcf) file.
+                    {word ? 'Upload a Word file (.docx or .doc) with the list in a table.' : 'Upload an Excel file (.xlsx, .xls), OpenOffice (.ods), CSV, text or contacts (.vcf) file.'}
                     {readOptions ? ' Columns are matched by their headings, or by what they contain.' : ' The first row must be the column headers. Columns marked * are required.'}
                 </p>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -109,11 +119,11 @@ export default function BulkUploadModal({ title, columns, onUpload, onClose, onD
                     <button
                         type="button"
                         className="btn btn-sm"
-                        onClick={() => downloadCsv(templateName, columns.map((c) => c.label), [columns.map((c) => c.example ?? '')])}
+                        onClick={downloadTemplate}
                     >
                         <Download /> Download template
                     </button>
-                    <input type="file" multiple accept={SPREADSHEET_ACCEPT} onChange={handleFile} disabled={busy} aria-label="Choose one or more files to upload" />
+                    <input type="file" multiple accept={word ? WORD_ACCEPT : SPREADSHEET_ACCEPT} onChange={handleFile} disabled={busy} aria-label="Choose one or more files to upload" />
                     <span className="muted" style={{ fontSize: 13 }}>You can select several files at once (hold Ctrl).</span>
                 </div>
 

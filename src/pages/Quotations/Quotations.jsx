@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import RecordView from '../../components/record/RecordView';
 import DownloadMenu from '../../components/bulk/DownloadMenu';
 import { useSearchParams } from 'react-router-dom';
-import { Eye, FileText, Pencil, Plus, Printer, Search, Share2, Trash2, Upload } from 'lucide-react';
+import { Eye, FileText, Pencil, Plus, Printer, Search, Share2, Trash2 } from 'lucide-react';
 import { companyApi, partiesApi, quotationsApi } from '../../api';
 import ExportButton from '../../components/bulk/ExportButton';
 import BulkUploadModal from '../../components/bulk/BulkUploadModal';
@@ -10,7 +10,9 @@ import { quotationTotals } from '../../components/quotation/quotationSheet';
 import { printTableReport } from '../../utils/printHtml';
 import { csvBlob } from '../../utils/spreadsheet';
 import { Badge, EmptyState, ErrorState, Loading, PageHeader, SearchSelect, useConfirm } from '../../components/ui';
-import { companyChange } from '../../config/quotationFormats';
+import { FORMAT_GROUPS, QUOTATION_FORMATS, addFormatTexts, companyChange, formatOf, suggestFormats } from '../../config/quotationFormats';
+import ImportButtons from '../../components/bulk/ImportButtons';
+import WordQuotations from './WordQuotations';
 import { QUOTATION_COLUMNS, QUOTATION_ITEM_COLUMNS } from '../../config/columns';
 import { useLoad } from '../../hooks/useLoad';
 import { optional } from '../../api/client';
@@ -89,6 +91,24 @@ const toIso = (value) => {
     return '';
 };
 
+// The format of a quotation in the list; the ones that suit its machine come first.
+function FormatSelect({ quotation, disabled, onChange }) {
+    const value = formatOf(quotation);
+    const suggested = useMemo(() => suggestFormats(quotation), [quotation]);
+    const options = (formats) => formats.map((f) => <option key={f.id} value={f.id}>{f.label}</option>);
+    return (
+        <select className={`select issuer-select format-select${value ? '' : ' needed'}`} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} aria-label={`Quotation format for ${quotation.quotationNumber}`} title="Quotation format">
+            <option value="">{value ? 'Short: only machine and price' : 'Choose format...'}</option>
+            {value === 'own' && <option value="own" disabled>Own format</option>}
+            {suggested.length > 0 && <optgroup label="Suggested for this machine">{options(suggested)}</optgroup>}
+            {FORMAT_GROUPS.map(({ group, formats }) => {
+                const rest = formats.filter((f) => !suggested.includes(f));
+                return rest.length > 0 && <optgroup key={group} label={group}>{options(rest)}</optgroup>;
+            })}
+        </select>
+    );
+}
+
 export default function Quotations() {
     const confirm = useConfirm();
     const { user } = useAuth();
@@ -103,7 +123,7 @@ export default function Quotations() {
     const [form, setForm] = useState(null); // { initial, editingId } while the form is open
     const [viewing, setViewing] = useState(null); // quotation whose details are open (read-only)
     const [printing, setPrinting] = useState(null); // props of QuotationPrintView while the print screen is open
-    const [showImport, setShowImport] = useState(false);
+    const [showImport, setShowImport] = useState(null); // 'excel' or 'word' while the import is open
 
     const quotations = data?.quotations;
     const parties = data?.parties || [];
@@ -119,6 +139,27 @@ export default function Quotations() {
         } catch (err) {
             showToast(err.message, 'error');
             return false;
+        }
+    };
+
+    // Puts a ready-made format on a saved quotation ('' = the short format). Machines and prices stay.
+    const changeFormat = async (quotation, id) => {
+        if (quotation.details) {
+            const ok = await confirm({
+                title: `Change the format of ${quotation.quotationNumber}?`,
+                message: `The heading, specifications and features of this quotation are ${id ? 'replaced' : 'removed'}. Machines and prices stay.`,
+                confirmLabel: 'Change format'
+            });
+            if (!ok) return;
+        }
+        const format = QUOTATION_FORMATS.find((f) => f.id === id);
+        const next = format ? addFormatTexts(quotation, format) : { ...quotation, details: null };
+        try {
+            await quotationsApi.update({ ...next, totalAmount: quotationTotals(next).grand });
+            showToast(`${quotation.quotationNumber}: ${format ? format.label : 'short format'}`);
+            reload({ silent: true });
+        } catch (err) {
+            showToast(err.message, 'error');
         }
     };
 
@@ -258,6 +299,20 @@ export default function Quotations() {
         return quotationsApi.bulkCreate(list);
     };
 
+    // Quotations read from Word files. Our own company is known from the bank details or company name in the text.
+    const importLetters = (letters) => {
+        const plain = (text) => String(text || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const used = [...(quotations || [])];
+        return quotationsApi.bulkCreate(letters.map((letter) => {
+            const quotationNumber = nextQuotationNumber(used);
+            used.push({ quotationNumber });
+            const party = parties.find((p) => plain(p.companyName) === plain(letter.companyName));
+            const ours = companies.find((c) => plain(letter.bankDetails).includes(plain(c.name)));
+            const q = { ...blankQuotation(used), ...letter, quotationNumber, partyId: party?.id || '', companyId: ours?.id || 1 };
+            return { ...q, totalAmount: quotationTotals(q).grand };
+        }));
+    };
+
     if (error) return <ErrorState message={error} onRetry={reload} />;
     if (loading && !data) return <Loading label="Loading quotations..." />;
 
@@ -299,7 +354,7 @@ export default function Quotations() {
             {!form && !printing && (
                 <div>
                     <PageHeader title="Quotations" subtitle={`${quotations.length} quotations`}>
-                        {canCreate(user, 'quotations') && canBulkUpload(user, 'quotations') && <button type="button" className="btn" onClick={() => setShowImport(true)}><Upload /> Import Excel</button>}
+                        {canCreate(user, 'quotations') && canBulkUpload(user, 'quotations') && <ImportButtons onPick={setShowImport} />}
                         {canCreate(user, 'quotations') && (
                             <button type="button" className="btn btn-primary" onClick={() => setForm({ initial: blankQuotation(quotations), editingId: null })}>
                                 <Plus /> Add New
@@ -353,7 +408,7 @@ export default function Quotations() {
                             <div className="table-wrap">
                                 <table className="table stack">
                                     <thead>
-                                        <tr><th>Quote</th><th>Quotation from</th><th>Company</th><th>Machines</th><th className="num">Amount</th><th>Status</th><th>Date</th><th className="actions"><span className="sr-only">Actions</span></th></tr>
+                                        <tr><th>Quote</th><th>Quotation from / format</th><th>Company</th><th>Machines</th><th className="num">Amount</th><th>Status</th><th>Date</th><th className="actions"><span className="sr-only">Actions</span></th></tr>
                                     </thead>
                                     <tbody>
                                         {visible.map((q) => (
@@ -363,6 +418,7 @@ export default function Quotations() {
                                                     <select className="select issuer-select" value={q.companyId || 1} disabled={!canEdit(user, 'quotations', q)} onChange={(e) => changeCompany(q, Number(e.target.value))} aria-label={`Our company for ${q.quotationNumber}`}>
                                                         {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                                                     </select>
+                                                    <FormatSelect quotation={q} disabled={!canEdit(user, 'quotations', q)} onChange={(id) => changeFormat(q, id)} />
                                                 </td>
                                                 <td data-label="Company">
                                                     <div style={{ textAlign: 'left' }}>
@@ -400,14 +456,23 @@ export default function Quotations() {
                 </div>
             )}
 
-            {showImport && (
+            {showImport === 'word' && (
+                <WordQuotations
+                    columns={IMPORT_COLUMNS}
+                    onLetters={importLetters}
+                    onRows={importQuotations}
+                    onDone={() => reload({ silent: true })}
+                    onClose={() => setShowImport(null)}
+                />
+            )}
+            {showImport === 'excel' && (
                 <BulkUploadModal
                     title="Bulk upload quotations"
                     columns={IMPORT_COLUMNS}
                     hint="One row per machine. Rows with the same Quotation No become one quotation; an empty Quotation No gets the next number. Totals are worked out from quantity, price, discount and GST."
                     onUpload={importQuotations}
                     onDone={() => reload({ silent: true })}
-                    onClose={() => setShowImport(false)}
+                    onClose={() => setShowImport(null)}
                 />
             )}
         </>

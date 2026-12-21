@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { FileSpreadsheet, LocateFixed, Plus, Trash2 } from 'lucide-react';
+import { LocateFixed, Plus, Trash2 } from 'lucide-react';
 import { machinesApi, partiesApi } from '../../api';
 import BulkUploadModal from '../../components/bulk/BulkUploadModal';
+import ImportButtons from '../../components/bulk/ImportButtons';
 import { MultiInput, VisitingCardUpload, contactColumnGuesser, hasValue, isEmail, mergeList } from '../../components/contact/ContactInputs';
 import { Field, Modal, SearchSelect } from '../../components/ui';
 import { PARTY_COLUMNS } from '../../config/columns';
@@ -59,7 +60,7 @@ export default function PartyForm({ party: initialParty, salespersons, onClose, 
             email: splitList(start.email)
         };
     });
-    const [showExcel, setShowExcel] = useState(false);
+    const [showExcel, setShowExcel] = useState(null); // 'excel' or 'word' while the import is open
     const [machines, setMachines] = useState(() => (party?.machines || []).map((m) => ({ ...m })));
     const [busy, setBusy] = useState(false);
     const [locating, setLocating] = useState(false);
@@ -287,21 +288,22 @@ export default function PartyForm({ party: initialParty, salespersons, onClose, 
                 </div>
                 {!editing && canBulkUpload(user, 'parties') && (
                     <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginTop: 12 }}>
-                        <button type="button" className="btn" onClick={() => setShowExcel(true)}><FileSpreadsheet /> Upload Excel</button>
-                        <span className="muted" style={{ fontSize: 13 }}>Add many parties at once from one or more Excel, CSV or contacts files.</span>
+                        <ImportButtons onPick={setShowExcel} />
+                        <span className="muted" style={{ fontSize: 13 }}>Add many parties at once from one or more Excel, CSV, contacts or Word files.</span>
                     </div>
                 )}
             </section>
         </Modal>
         {showExcel && (
             <BulkUploadModal
+                kind={showExcel}
                 title="Upload parties"
                 columns={PARTY_COLUMNS}
                 hint="One row per party, in any layout: columns are matched by their headings or by what they hold; anything else goes into Remarks. Salesperson can be a name, nickname, mobile or employee ID."
                 readOptions={PARTY_READ_OPTIONS}
                 onUpload={(records) => partiesApi.bulkCreate(preparePartyRows(records))}
                 onDone={() => { onSaved(); onClose(); }}
-                onClose={() => setShowExcel(false)}
+                onClose={() => setShowExcel(null)}
             />
         )}
         </>

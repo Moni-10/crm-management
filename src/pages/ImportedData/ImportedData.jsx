@@ -1,7 +1,10 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFitToScreen } from '../../hooks/useFitToScreen';
 import DownloadMenu from '../../components/bulk/DownloadMenu';
-import { CalendarDays, ChevronLeft, ChevronRight, Printer, Search, Share2, Trash2, Upload, X, Edit2, Plus } from 'lucide-react';
+import ImportButtons from '../../components/bulk/ImportButtons';
+import { readSpreadsheet, rowsToObjects } from '../../utils/spreadsheet';
+import { WORD_ACCEPT, isWordFile } from '../../utils/wordFile';
+import { CalendarDays, ChevronLeft, ChevronRight, Printer, Search, Share2, Trash2, X, Edit2, Plus } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { importedDataApi } from '../../api';
 import { useAuth } from '../../context/AuthContext';
@@ -83,7 +86,7 @@ export default function ImportedData() {
     const [filterSheet, setFilterSheet] = useState('');
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
-    const [showImport, setShowImport] = useState(false);
+    const [showImport, setShowImport] = useState(null); // 'excel' or 'word' while the import is open
     const [showAddModal, setShowAddModal] = useState(false);
     const [editingId, setEditingId] = useState(null);
     const [formData, setFormData] = useState({});
@@ -263,15 +266,18 @@ export default function ImportedData() {
             for (let fileIdx = 0; fileIdx < files.length; fileIdx++) {
                 const file = files[fileIdx];
                 try {
-                    const workbook = read(await file.arrayBuffer(), { type: 'array' });
+                    const sheets = []; // [name, rows]; a Word file has one: its table
+                    if (isWordFile(file)) sheets.push(['Word', rowsToObjects(await readSpreadsheet(file))]);
+                    else {
+                        const workbook = read(await file.arrayBuffer(), { type: 'array' });
+                        sheets.push(...workbook.SheetNames.map((name) => [name, utils.sheet_to_json(workbook.Sheets[name], { defval: '' })]));
+                    }
 
-                    for (const sheetName of workbook.SheetNames) {
-                        const worksheet = workbook.Sheets[sheetName];
-                        const records = utils.sheet_to_json(worksheet, { defval: '' });
+                    for (const [sheetName, records] of sheets) {
 
                         if (records.length === 0) continue;
 
-                        const uniqueSheetName = `${file.name.replace(/\.xlsx?$/i, '')}_${sheetName}`;
+                        const uniqueSheetName = `${file.name.replace(/\.(xlsx?|docx?)$/i, '')}_${sheetName}`;
 
                         for (let offset = 0; offset < records.length; offset += IMPORT_CHUNK) {
                             setNotice({ type: 'success', text: `Importing file ${fileIdx + 1} of ${files.length}: ${file.name} (${offset.toLocaleString('en-IN')} of ${records.length.toLocaleString('en-IN')} rows). Keep this page open.` });
@@ -290,7 +296,7 @@ export default function ImportedData() {
                 }
             }
 
-            setShowImport(false);
+            setShowImport(null);
             setNotice({
                 type: errors.length && totalCreated === 0 ? 'error' : 'success',
                 text: `Imported ${totalCreated} rows from ${filesProcessed} file(s)${errors.length ? `, ${errors.length} error(s)` : ''}.`,
@@ -475,9 +481,7 @@ export default function ImportedData() {
             )}
 
             <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
-                {isAdmin(user) && <button className="btn" onClick={() => setShowImport(!showImport)} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <Upload size={18} /> Import Excel
-                </button>}
+                {isAdmin(user) && <ImportButtons onPick={(kind) => setShowImport(showImport === kind ? null : kind)} />}
                 {isAdmin(user) && <button className="btn" onClick={openAddModal} disabled={result.sheets.length === 0} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <Plus size={18} /> Add New
                 </button>}
@@ -495,13 +499,13 @@ export default function ImportedData() {
 
             {showImport && (
                 <div style={{ padding: 20, background: 'var(--primary-soft)', border: '1px solid var(--primary)', borderRadius: 10, marginBottom: 20 }}>
-                    <h3 style={{ marginTop: 0 }}>📊 Import Excel Data</h3>
+                    <h3 style={{ marginTop: 0 }}>📊 Import {showImport === 'word' ? 'Word' : 'Excel'} Data</h3>
                     <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-2)' }}>
-                        Upload multiple Excel or CSV files at once. Data will be stored as-is without any formatting requirements. Each file's sheets will be imported separately.
+                        {showImport === 'word' ? 'Upload one or more Word files (.docx or .doc) with the list in a table; its first row must be the headings.' : 'Upload multiple Excel or CSV files at once.'} Data will be stored as-is without any formatting requirements. Each file's sheets will be imported separately.
                     </p>
                     <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                        <input type="file" accept=".xlsx,.xls,.csv" onChange={handleImportExcel} multiple />
-                        <button className="btn" onClick={() => setShowImport(false)}>Close</button>
+                        <input type="file" accept={showImport === 'word' ? WORD_ACCEPT : '.xlsx,.xls,.csv'} onChange={handleImportExcel} multiple />
+                        <button className="btn" onClick={() => setShowImport(null)}>Close</button>
                     </div>
                 </div>
             )}

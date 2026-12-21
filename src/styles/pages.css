@@ -170,10 +170,11 @@ a.stat:hover { border-color: var(--border-strong); box-shadow: var(--shadow-md);
 .print-hint svg { width: 18px; height: 18px; flex-shrink: 0; margin-top: 2px; }
 .paper-choice { display: grid; gap: 10px; margin-top: 14px; }
 .paper-choice .btn { justify-content: flex-start; white-space: normal; text-align: left; }
-.print-hint.format-hint { background: #fff4d6; color: #7a4d00; }
-.format-select { width: auto; max-width: min(420px, 100%); text-overflow: ellipsis; }
+.table .format-select { display: block; margin-top: 6px; }
 .format-select.needed { border-color: #d98e04; box-shadow: 0 0 0 2px #ffe3a3; font-weight: 600; }
 .issuer-select { width: auto; max-width: 320px; text-overflow: ellipsis; }
+.word-quotes .input { min-width: 130px; }
+.word-quotes td { vertical-align: top; }
 .table .issuer-select { width: 215px; padding-left: 10px; padding-right: 30px; font-size: 13px; }
 /* Edit / Save / Print stay in view while scrolling down the sheet. */
 .print-head { position: sticky; top: var(--topbar-h); z-index: 5; padding-top: 10px; margin-bottom: 16px; background: var(--bg); }

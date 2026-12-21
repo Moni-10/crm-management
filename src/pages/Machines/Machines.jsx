@@ -2,9 +2,10 @@ import { useMemo, useState } from 'react';
 import RecordView from '../../components/record/RecordView';
 import RecordShareMenu from '../../components/record/RecordShareMenu';
 import { Link } from 'react-router-dom';
-import { Cog, Eye, LayoutGrid, Pencil, Plus, Rows3, Search, Trash2, Upload } from 'lucide-react';
+import { Cog, Eye, LayoutGrid, Pencil, Plus, Rows3, Search, Trash2 } from 'lucide-react';
 import { machinesApi, partiesApi } from '../../api';
 import BulkUploadModal from '../../components/bulk/BulkUploadModal';
+import ImportButtons from '../../components/bulk/ImportButtons';
 import ExportButton from '../../components/bulk/ExportButton';
 import { Badge, EmptyState, ErrorState, Field, Loading, Modal, PageHeader, SearchSelect, useConfirm } from '../../components/ui';
 import { MACHINE_COLUMNS } from '../../config/columns';
@@ -98,7 +99,7 @@ export default function Machines() {
     const [query, setQuery] = useState('');
     const [formMachine, setFormMachine] = useState(false);
     const [viewing, setViewing] = useState(null); // machine whose details are open (read-only)
-    const [showBulk, setShowBulk] = useState(false);
+    const [showBulk, setShowBulk] = useState(null); // 'excel' or 'word' while the import is open
 
     const machines = data?.machines;
     const visible = useMemo(() => {
@@ -144,7 +145,7 @@ export default function Machines() {
                 <ExportButton filename="machines" count={visible.length} getSheets={() => [{ name: 'Machines', columns: MACHINE_COLUMNS, records: visible }]} />
                 {canCreate(user, 'parties') && (
                     <>
-                        {canBulkUpload(user, 'parties') && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Bulk upload</button>}
+                        {canBulkUpload(user, 'parties') && <ImportButtons onPick={setShowBulk} />}
                         <button type="button" className="btn btn-primary" onClick={() => setFormMachine(true)}><Plus /> Add machine</button>
                     </>
                 )}
@@ -249,12 +250,13 @@ export default function Machines() {
             )}
             {showBulk && (
                 <BulkUploadModal
+                    kind={showBulk}
                     title="Bulk upload machines"
                     columns={MACHINE_COLUMNS}
                     hint="Party can be the company name or primary mobile of an existing party. Leave it empty for stock machines."
                     onUpload={machinesApi.bulkCreate}
                     onDone={() => reload({ silent: true })}
-                    onClose={() => setShowBulk(false)}
+                    onClose={() => setShowBulk(null)}
                 />
             )}
         </div>

@@ -3,10 +3,11 @@ import RecordShareMenu from '../../components/record/RecordShareMenu';
 import { useFitToScreen } from '../../hooks/useFitToScreen';
 import DownloadMenu from '../../components/bulk/DownloadMenu';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, Camera, Mail, MessageCircle, Phone, ChevronLeft, ChevronRight, Eye, ImagePlus, LocateFixed, MapPin, Pencil, Plus, Printer, Search, Share2, Trash2, Upload } from 'lucide-react';
+import { ArrowDown, ArrowUp, Camera, Mail, MessageCircle, Phone, ChevronLeft, ChevronRight, Eye, ImagePlus, LocateFixed, MapPin, Pencil, Plus, Printer, Search, Share2, Trash2 } from 'lucide-react';
 import { visitsApi } from '../../api';
 import { useSalesPeople } from '../../hooks/useSalesPeople';
 import BulkUploadModal from '../../components/bulk/BulkUploadModal';
+import ImportButtons from '../../components/bulk/ImportButtons';
 import ExportButton from '../../components/bulk/ExportButton';
 import { distinctValues, filterRows } from '../../components/filters/columnFilters';
 import { FilterChips, FilterHead } from '../../components/filters/FilterHead';
@@ -251,7 +252,7 @@ export default function PartyVisits() {
     const [editing, setEditing] = useState(null); // a visit, or 'new'
     const [history, setHistory] = useState(null); // visit whose party's history is open
     const [photo, setPhoto] = useState(null); // visit whose photo is open
-    const [showBulk, setShowBulk] = useState(false);
+    const [showBulk, setShowBulk] = useState(null); // 'excel' or 'word' while the import is open
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
     const listRef = useRef(null);
@@ -347,7 +348,7 @@ export default function PartyVisits() {
     return (
         <div>
             <PageHeader title="Party Visit Details" subtitle={visits ? `${visible.length.toLocaleString('en-IN')} ${filtering ? 'matching' : 'total'} visits` : ''}>
-                {canBulkUpload(user, 'visits') && <button type="button" className="btn" onClick={() => setShowBulk(true)}><Upload /> Import Excel</button>}
+                {canBulkUpload(user, 'visits') && <ImportButtons onPick={setShowBulk} />}
                 {addButton}
                 <DownloadMenu base={csvName.replace(/\.csv$/, '')} title="Party Visits" headers={headers} getRows={toRows} disabled={nothingShown} />
                 <FindReplaceButton rows={visible} columns={REPLACE_COLUMNS} canEdit={(v) => canEdit(user, 'visits', v)} save={(v, patch) => visitsApi.update({ id: v.id, ...patch })} onDone={reload} />
@@ -455,12 +456,13 @@ export default function PartyVisits() {
             )}
             {showBulk && (
                 <BulkUploadModal
+                    kind={showBulk}
                     title="Import party visits"
                     columns={VISIT_COLUMNS}
                     hint="Write dates as 14-12-2026 (day first). S.No is given automatically. Photos are added later with Edit."
                     onUpload={visitsApi.bulkCreate}
                     onDone={() => reload({ silent: true })}
-                    onClose={() => setShowBulk(false)}
+                    onClose={() => setShowBulk(null)}
                 />
             )}
             {history && <PartyHistory visit={history} visits={historyVisits} onPhoto={(v) => { setHistory(null); setPhoto(v); }} onClose={() => setHistory(null)} />}
