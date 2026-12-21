@@ -3,13 +3,14 @@ import RecordView from '../../components/record/RecordView';
 import DownloadMenu from '../../components/bulk/DownloadMenu';
 import { useSearchParams } from 'react-router-dom';
 import { Eye, FileText, Pencil, Plus, Printer, Search, Share2, Trash2, Upload } from 'lucide-react';
-import { partiesApi, quotationsApi } from '../../api';
+import { companyApi, partiesApi, quotationsApi } from '../../api';
 import ExportButton from '../../components/bulk/ExportButton';
 import BulkUploadModal from '../../components/bulk/BulkUploadModal';
 import { quotationTotals } from '../../components/quotation/quotationSheet';
 import { printTableReport } from '../../utils/printHtml';
 import { csvBlob } from '../../utils/spreadsheet';
 import { Badge, EmptyState, ErrorState, Loading, PageHeader, SearchSelect, useConfirm } from '../../components/ui';
+import { companyChange } from '../../config/quotationFormats';
 import { QUOTATION_COLUMNS, QUOTATION_ITEM_COLUMNS } from '../../config/columns';
 import { useLoad } from '../../hooks/useLoad';
 import { optional } from '../../api/client';
@@ -35,7 +36,7 @@ const blankQuotation = (quotations) => ({
     partyId: '', companyName: '', partyName: '', salespersonName: '', mobile: '', address: '',
     machineDetails: [{ ...EMPTY_ITEM }],
     gstTax: 0, discount: 0,
-    paymentTerms: '', deliveryTerms: '', warranty: '', installationTerms: '', bankDetails: '', notes: '',
+    paymentTerms: '', deliveryTerms: '', warranty: '', installationTerms: '', bankDetails: '', notes: '', details: null,
     status: 'Draft', totalAmount: 0
 });
 
@@ -93,19 +94,60 @@ export default function Quotations() {
     const { user } = useAuth();
     const [searchParams, setSearchParams] = useSearchParams();
     const { data, loading, error, reload } = useLoad(async () => {
-        const [quotations, parties] = await Promise.all([quotationsApi.list(), optional(partiesApi.list())]);
-        return { quotations, parties };
+        const [quotations, parties, companies] = await Promise.all([quotationsApi.list(), optional(partiesApi.list()), companyApi.list()]);
+        return { quotations, parties, companies };
     });
 
     const [query, setQuery] = useState('');
-    const [filters, setFilters] = useState({ status: '', partyId: '' });
+    const [filters, setFilters] = useState({ status: '', partyId: '', companyId: '' });
     const [form, setForm] = useState(null); // { initial, editingId } while the form is open
     const [viewing, setViewing] = useState(null); // quotation whose details are open (read-only)
-    const [printing, setPrinting] = useState(null); // { data, download } while the print screen is open
+    const [printing, setPrinting] = useState(null); // props of QuotationPrintView while the print screen is open
     const [showImport, setShowImport] = useState(false);
 
     const quotations = data?.quotations;
     const parties = data?.parties || [];
+    const companies = data?.companies || [];
+
+    // Changes which of our companies a saved quotation is from. -> true when saved
+    const changeCompany = async (quotation, companyId) => {
+        try {
+            await quotationsApi.update({ id: quotation.id, ...companyChange(quotation, companyId) });
+            showToast(`${quotation.quotationNumber}: ${companies.find((c) => c.id === companyId)?.name}`);
+            reload({ silent: true });
+            return true;
+        } catch (err) {
+            showToast(err.message, 'error');
+            return false;
+        }
+    };
+
+    const saveFromSheet = async (quotation) => {
+        try {
+            await quotationsApi.update(quotation);
+            showToast('Quotation updated');
+            reload({ silent: true });
+            return true;
+        } catch (err) {
+            showToast(/already exists/.test(err.message) ? 'That quotation number is already used' : err.message, 'error');
+            return false;
+        }
+    };
+
+    // Opens the print screen. What is changed there is saved, or goes back into the open form (setInForm).
+    const openPrint = (quotation, { download = false, setInForm } = {}) => {
+        const base = { data: quotation, autoDownload: download };
+        if (setInForm) setPrinting({ ...base, onChange: setInForm });
+        else if (!canEdit(user, 'quotations', quotation)) setPrinting(base);
+        else {
+            setPrinting({
+                ...base,
+                onCompanyChange: (companyId) => changeCompany(quotation, companyId),
+                onSave: saveFromSheet,
+                onEdit: (current) => { setPrinting(null); setForm({ initial: current, editingId: quotation.id }); }
+            });
+        }
+    };
 
     // ?new=1, ?edit=<id> and ?pdf=<id> come from other pages (dashboard, search, party and salesperson pages).
     useEffect(() => {
@@ -114,7 +156,7 @@ export default function Quotations() {
         const pdfId = searchParams.get('pdf');
         if (pdfId) {
             const found = data.quotations.find((q) => q.id === pdfId);
-            if (found) setPrinting({ data: found, download: true });
+            if (found) openPrint(found, { download: true });
             setSearchParams({}, { replace: true });
         } else if (editId) {
             const found = data.quotations.find((q) => q.id === editId);
@@ -126,17 +168,19 @@ export default function Quotations() {
             if (canCreate(user, 'quotations')) setForm({ initial: blankQuotation(data.quotations), editingId: null });
             setSearchParams({}, { replace: true });
         }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [data, user, searchParams, setSearchParams]);
 
     const visible = useMemo(() => {
         const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-        return (quotations || []).filter((q) => {
+        return (data?.quotations || []).filter((q) => {
             if (filters.status && q.status !== filters.status) return false;
             if (filters.partyId && q.partyId !== filters.partyId) return false;
-            const haystack = [q.quotationNumber, q.companyName, q.partyName, q.salespersonName, q.machineDetails.map((m) => m.machineName).join(' ')].join(' ').toLowerCase();
+            if (filters.companyId && (q.companyId || 1) !== Number(filters.companyId)) return false;
+            const haystack = [q.quotationNumber, data.companies.find((c) => c.id === (q.companyId || 1))?.name, q.companyName, q.partyName, q.salespersonName, q.machineDetails.map((m) => m.machineName).join(' ')].join(' ').toLowerCase();
             return words.every((w) => haystack.includes(w));
         });
-    }, [quotations, query, filters]);
+    }, [data, query, filters]);
 
     const save = async (quotation) => {
         try {
@@ -217,7 +261,7 @@ export default function Quotations() {
     if (error) return <ErrorState message={error} onRetry={reload} />;
     if (loading && !data) return <Loading label="Loading quotations..." />;
 
-    const hasFilters = query || filters.status || filters.partyId;
+    const hasFilters = query || filters.status || filters.partyId || filters.companyId;
 
     return (
         <>
@@ -232,7 +276,7 @@ export default function Quotations() {
                 />
             )}
             {printing && (
-                <QuotationPrintView data={printing.data} autoDownload={printing.download} onClose={() => setPrinting(null)} />
+                <QuotationPrintView {...printing} companies={companies} onClose={() => setPrinting(null)} />
             )}
 
             {/* Kept mounted (hidden) while printing so the unsaved form is still there when you come back. */}
@@ -242,11 +286,12 @@ export default function Quotations() {
                         key={form.editingId || 'new'}
                         initial={form.initial}
                         parties={parties}
+                        companies={companies}
                         editing={Boolean(form.editingId)}
                         onSave={save}
                         onCancel={() => setForm(null)}
-                        onPrint={(current) => setPrinting({ data: current })}
-                        onDownload={(current) => setPrinting({ data: current, download: true })}
+                        onPrint={(current, setInForm) => openPrint(current, { setInForm })}
+                        onDownload={(current, setInForm) => openPrint(current, { setInForm, download: true })}
                     />
                 </div>
             )}
@@ -282,13 +327,17 @@ export default function Quotations() {
                             <Search aria-hidden="true" />
                             <input className="input" placeholder="Search by number, company or machine" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search quotations" />
                         </div>
+                        <select className="select issuer-select" value={filters.companyId} onChange={(e) => setFilters({ ...filters, companyId: e.target.value })} aria-label="Filter by our company">
+                            <option value="">All our companies</option>
+                            {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        </select>
                         <select className="select" value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value })} aria-label="Filter by status">
                             <option value="">All statuses</option>
                             {QUOTATION_STATUSES.map((s) => <option key={s}>{s}</option>)}
                         </select>
                         <SearchSelect className="filter-select" value={filters.partyId} onChange={(v) => setFilters({ ...filters, partyId: v })} emptyLabel="All parties" aria-label="Filter by party" searchPlaceholder="Search parties..."
                             options={parties.map((p) => ({ value: p.id, label: p.companyName, sub: p.partyName }))} />
-                        {hasFilters && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setQuery(''); setFilters({ status: '', partyId: '' }); }}>Clear filters</button>}
+                        {hasFilters && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setQuery(''); setFilters({ status: '', partyId: '', companyId: '' }); }}>Clear filters</button>}
                     </div>
 
                     <div className="card">
@@ -304,12 +353,17 @@ export default function Quotations() {
                             <div className="table-wrap">
                                 <table className="table stack">
                                     <thead>
-                                        <tr><th>Quote</th><th>Company</th><th>Machines</th><th className="num">Amount</th><th>Status</th><th>Date</th><th className="actions"><span className="sr-only">Actions</span></th></tr>
+                                        <tr><th>Quote</th><th>Quotation from</th><th>Company</th><th>Machines</th><th className="num">Amount</th><th>Status</th><th>Date</th><th className="actions"><span className="sr-only">Actions</span></th></tr>
                                     </thead>
                                     <tbody>
                                         {visible.map((q) => (
                                             <tr key={q.id}>
                                                 <td data-label="Quote"><strong>{q.quotationNumber}</strong></td>
+                                                <td data-label="Quotation from">
+                                                    <select className="select issuer-select" value={q.companyId || 1} disabled={!canEdit(user, 'quotations', q)} onChange={(e) => changeCompany(q, Number(e.target.value))} aria-label={`Our company for ${q.quotationNumber}`}>
+                                                        {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                                                    </select>
+                                                </td>
                                                 <td data-label="Company">
                                                     <div style={{ textAlign: 'left' }}>
                                                         <div className="cell-main">{q.companyName}</div>
@@ -327,11 +381,11 @@ export default function Quotations() {
                                                 <td data-label="Date">{formatDate(q.quotationDate)}</td>
                                                 <td className="actions">
                                                     <div className="row-actions">
-                                                        <button type="button" className="btn btn-sm btn-primary" onClick={() => setPrinting({ data: q })} title="Print on your pre-printed quotation paper">
+                                                        <button type="button" className="btn btn-sm btn-primary" onClick={() => openPrint(q)} title="Print on your pre-printed quotation paper">
                                                             <Printer /> Print
                                                         </button>
                                                         <button type="button" className="icon-btn" onClick={() => setViewing(q)} title="View details" aria-label={`View ${q.quotationNumber}`}><Eye /></button>
-                                                        <ShareMenu quotation={q} onDownload={() => setPrinting({ data: q, download: true })} />
+                                                        <ShareMenu quotation={q} companies={companies} onDownload={() => openPrint(q, { download: true })} />
                                                         {canEdit(user, 'quotations', q) && <button type="button" className="icon-btn" onClick={() => setForm({ initial: q, editingId: q.id })} aria-label={`Edit ${q.quotationNumber}`}><Pencil /></button>}
                                                         {canDelete(user, 'quotations') && <button type="button" className="icon-btn danger" onClick={() => remove(q)} aria-label={`Delete ${q.quotationNumber}`}><Trash2 /></button>}
                                                     </div>

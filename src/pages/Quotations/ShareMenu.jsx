@@ -4,14 +4,17 @@ import { mailtoUrl, showToast, splitList, whatsappUrl } from '../../utils/helper
 
 const inr = (value) => `₹${(Number(value) || 0).toLocaleString('en-IN')}`;
 
+// The name of our company the quotation is from.
+const issuerName = (q, companies) => companies.find((c) => c.id === (q.companyId || 1))?.name || 'Mohindra Mechanical Works';
+
 // Plain-text version of a quotation for WhatsApp / copying.
-export function quotationText(q) {
+export function quotationText(q, companies = []) {
     const items = (q.machineDetails || []).map((m, i) => {
         const model = m.machineModel ? ` (${m.machineModel})` : '';
         return `${i + 1}. ${m.machineName}${model} x ${m.quantity} @ ${inr(m.unitPrice)} = ${inr(m.amount)}`;
     });
     return [
-        `*Quotation ${q.quotationNumber}* - Mohindra Mechanical Works`,
+        `*Quotation ${q.quotationNumber}* - ${issuerName(q, companies)}`,
         q.companyName && `To: ${q.companyName}${q.partyName ? ` (${q.partyName})` : ''}`,
         '',
         ...items,
@@ -29,7 +32,7 @@ export function quotationText(q) {
  * "Share" dropdown for a quotation: send on WhatsApp, download as PDF, copy the text.
  *   onDownload - produces the PDF (opens the print view's print / save-as-PDF dialog)
  */
-export default function ShareMenu({ quotation, onDownload }) {
+export default function ShareMenu({ quotation, companies = [], onDownload }) {
     const [open, setOpen] = useState(false);
     const ref = useRef(null);
 
@@ -54,7 +57,7 @@ export default function ShareMenu({ quotation, onDownload }) {
 
     const copyText = async () => {
         try {
-            await navigator.clipboard.writeText(quotationText(quotation));
+            await navigator.clipboard.writeText(quotationText(quotation, companies));
             showToast('Quotation text copied');
         } catch {
             showToast('Could not copy', 'error');
@@ -71,7 +74,7 @@ export default function ShareMenu({ quotation, onDownload }) {
                     <a
                         className="menu-item"
                         role="menuitem"
-                        href={whatsappUrl(splitList(quotation.mobile)[0], quotationText(quotation))}
+                        href={whatsappUrl(splitList(quotation.mobile)[0], quotationText(quotation, companies))}
                         target="_blank"
                         rel="noreferrer"
                         onClick={() => setOpen(false)}
@@ -81,7 +84,7 @@ export default function ShareMenu({ quotation, onDownload }) {
                     <a
                         className="menu-item"
                         role="menuitem"
-                        href={mailtoUrl(quotation.email, `Quotation ${quotation.quotationNumber} - Mohindra Mechanical Works`, quotationText(quotation))}
+                        href={mailtoUrl(quotation.email, `Quotation ${quotation.quotationNumber} - ${issuerName(quotation, companies)}`, quotationText(quotation, companies))}
                         onClick={() => setOpen(false)}
                     >
                         <Mail /> Send by email

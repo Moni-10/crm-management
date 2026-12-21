@@ -1,4 +1,7 @@
-import { Pencil, Trash2 } from 'lucide-react';
+import { FileDown, Pencil, Printer, Trash2 } from 'lucide-react';
+import { useCompany } from '../../context/CompanyContext';
+import { printRecordPdf } from '../../utils/printHtml';
+import { joinList, splitList } from '../../utils/helpers';
 import { ContactLinks, ImageThumbs, VisitList } from '../../components/contact/ContactInputs';
 import { Modal } from '../../components/ui';
 import { formatDate } from '../../utils/helpers';
@@ -22,6 +25,20 @@ function Row({ n, label, children }) {
  *   onDelete - optional; shows a Delete button
  */
 export default function ClientView({ client: c, onClose, onEdit, onDelete }) {
+    const { company } = useCompany();
+    const visits = splitList(c.visitDate).map((d, i) => `${i + 1}. ${formatDate(d) || d}`).join(', ');
+    const downloadPdf = () => printRecordPdf({
+        title: `Client — ${c.partyName}`,
+        company,
+        rows: [
+            ['Client (Party)', c.partyName], ['Nick name', c.nickname], ['Client Name', c.contactPerson],
+            ['Mobile', joinList(splitList(c.mobileNumber))], ['WhatsApp', joinList(splitList(c.whatsappNumber))],
+            ['Email', joinList(splitList(c.email))], ['Website', joinList(splitList(c.website))],
+            ['Machines Wanted', c.machineInterest], ['Machine Number', c.machineNumber], ['Visited By', c.visitedBy],
+            ['Requirement', c.requirement], ['Address', c.place], ['Call Date', c.callDateText], ['Party Visits', visits], ['Notes', c.notes]
+        ].map(([label, value]) => ({ label, value })),
+        images: [{ label: 'By Sir Price Details', list: c.sirImages }, { label: 'Price Images', list: c.priceImages }]
+    });
     return (
         <Modal
             size="lg"
@@ -34,6 +51,8 @@ export default function ClientView({ client: c, onClose, onEdit, onDelete }) {
                             <Trash2 /> Delete
                         </button>
                     )}
+                    <button type="button" className="btn" onClick={downloadPdf} title="Print these details"><Printer /> Print</button>
+                    <button type="button" className="btn" onClick={downloadPdf} title="Opens the print window: choose Save as PDF"><FileDown /> Download PDF</button>
                     <button type="button" className="btn" onClick={onClose}>Close</button>
                     {onEdit && <button type="button" className="btn btn-primary" onClick={onEdit}><Pencil /> Edit</button>}
                 </>

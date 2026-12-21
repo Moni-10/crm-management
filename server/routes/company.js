@@ -2,7 +2,8 @@ import { pool } from '../db/pool.js';
 import { HttpError, nowSql } from '../lib/mapping.js';
 import { logActivity } from '../lib/activity.js';
 
-// The company's own details (letterhead, sidebar, login). One row, id = 1.
+// The company's own details (letterhead, sidebar, login) are row id = 1. The other rows are our
+// other companies: a quotation can be made on the letterhead of any of them.
 const MAX_LOGO_CHARS = 1_500_000; // about 1 MB of image data
 
 const DEFAULTS = {
@@ -17,6 +18,39 @@ const DEFAULTS = {
     iec: '0596068743',
     logo: null
 };
+
+// Added on start when missing; a row that already exists is never changed.
+// IEC is left empty where the number we were given is not valid.
+const OTHER_COMPANIES = [
+    {
+        id: 2,
+        name: 'Mohindra Engineering Company',
+        short_name: 'AMEC',
+        tagline: 'Manufacturers & Importers of :\nRotogravure Printing, Flexographic Printing, Lamination Machine,\nCoating Machine, Paper Bag Making, Slitting & Rewinding',
+        address: 'Plot No. 414, HSIIDC, Phase-1,\nBarhi, Distt. Sonipat (HR.), PIN-131101',
+        phones: 'Cell No. : 9312944733\n9999778804\n25981351',
+        gstin: '06AFOPB9017R1ZW'
+    },
+    {
+        id: 3,
+        name: "Roto 'N' Print Pack Industries",
+        short_name: 'RNPPI',
+        tagline: 'Manufacturers & Export Quality\nPAPER CONVERSION MACHINES & PRINTING MACHINES',
+        address: 'RZ-73A, Narsingh Garden,\nNear Khyala Village,\nNew Delhi-110018',
+        phones: 'Ph. : 9312944733\n9999778804\n9999984314\n011-25981351',
+        gstin: '07CQCPS1320M1ZS'
+    },
+    {
+        id: 4,
+        name: 'Azad Paper Industries',
+        short_name: 'API',
+        tagline: 'Mfrs. & Dealers of :\nNEW / OLD PAPER CONVERSION MACHINES & PRINTING MACHINES',
+        address: 'RZ-77, NARSINGH GARDEN,\nKHYALA VILLAGE,\nNEW DELHI-18',
+        phones: 'Cell No. : 9999778804\n9312944733\nTelefax : 25981351',
+        gstin: '07BFLPS5664F1ZZ',
+        iec: 'BFLPS5664F'
+    }
+].map((c) => ({ iec: null, ...c, email: DEFAULTS.email, website: DEFAULTS.website, logo: null }));
 
 const toApi = (row) => ({
     name: row.name,
@@ -33,9 +67,21 @@ const toApi = (row) => ({
 
 export async function ensureCompanyRow() {
     const [rows] = await pool.query('SELECT id FROM company WHERE id = 1');
-    if (rows.length > 0) return;
-    await pool.query('INSERT INTO company SET ?', [{ id: 1, ...DEFAULTS, updated_at: nowSql() }]);
+    if (rows.length === 0) await pool.query('INSERT INTO company SET ?', [{ id: 1, ...DEFAULTS, updated_at: nowSql() }]);
+    for (const company of OTHER_COMPANIES) {
+        await pool.query('INSERT IGNORE INTO company SET ?', [{ ...company, updated_at: nowSql() }]);
+    }
 }
+
+// All our companies, for choosing the letterhead of a quotation. -> [{ id, name, shortName, ... }]
+export const listCompanies = async (req, res, next) => {
+    try {
+        const [rows] = await pool.query('SELECT * FROM company ORDER BY id');
+        res.json(rows.map((row) => ({ id: row.id, ...toApi(row) })));
+    } catch (error) {
+        next(error);
+    }
+};
 
 async function load() {
     const [rows] = await pool.query('SELECT * FROM company WHERE id = 1');

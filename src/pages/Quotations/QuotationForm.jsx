@@ -4,6 +4,8 @@ import { Field, PageHeader, SearchSelect } from '../../components/ui';
 import { quotationTotals } from '../../components/quotation/quotationSheet';
 import { formatCurrency, joinList } from '../../utils/helpers';
 import { MultiInput, toList } from '../../components/contact/ContactInputs';
+import { applyFormat, companyChange } from '../../config/quotationFormats';
+import DetailsEditor from './DetailsEditor';
 import ShareMenu from './ShareMenu';
 
 export const QUOTATION_STATUSES = ['Draft', 'Sent', 'Approved', 'Rejected', 'Expired'];
@@ -15,10 +17,12 @@ const num = (value) => (value === '' || value === null || value === undefined ? 
  * Create / edit a quotation as a full page.
  *   initial   - quotation (or a blank one) to start from
  *   parties   - options for the party select; choosing one fills in the customer details
+ *   companies - our own companies; the chosen one's letterhead is printed
  *   onSave    - async (quotation) => void
- *   onPrint / onDownload - open the print screen with the current (even unsaved) values
+ *   onPrint / onDownload - open the print screen with the current (even unsaved) values; the second
+ *                          argument puts what is changed there back into this form
  */
-export default function QuotationForm({ initial, parties, editing, onSave, onCancel, onPrint, onDownload }) {
+export default function QuotationForm({ initial, parties, companies, editing, onSave, onCancel, onPrint, onDownload }) {
     const [form, setForm] = useState(initial);
     const [errors, setErrors] = useState({});
     const [busy, setBusy] = useState(false);
@@ -28,6 +32,9 @@ export default function QuotationForm({ initial, parties, editing, onSave, onCan
     const withTotal = (next) => ({ ...next, totalAmount: quotationTotals(next).grand });
 
     const set = (key) => (event) => setForm((f) => withTotal({ ...f, [key]: Array.isArray(event) ? event : event.target.value }));
+
+    const setCompanyId = (companyId) => setForm((f) => ({ ...f, ...companyChange(f, companyId) }));
+    const setFromSheet = (changed) => setForm((f) => withTotal({ ...f, ...changed }));
 
     const selectParty = (partyId) => {
         const party = parties.find((p) => p.id === partyId);
@@ -77,8 +84,8 @@ export default function QuotationForm({ initial, parties, editing, onSave, onCan
         <form onSubmit={submit}>
             <PageHeader title={editing ? 'Edit quotation' : 'New quotation'} subtitle={form.quotationNumber}>
                 <button type="button" className="btn" onClick={onCancel}><ArrowLeft /> Back</button>
-                <ShareMenu quotation={form} onDownload={() => onDownload(form)} />
-                <button type="button" className="btn" onClick={() => onPrint(form)}><Printer /> Print</button>
+                <ShareMenu quotation={form} companies={companies} onDownload={() => onDownload(form, setFromSheet)} />
+                <button type="button" className="btn" onClick={() => onPrint(form, setFromSheet)}><Printer /> Print</button>
                 <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Saving...' : editing ? 'Save changes' : 'Save quotation'}</button>
             </PageHeader>
 
@@ -89,12 +96,9 @@ export default function QuotationForm({ initial, parties, editing, onSave, onCan
                         <Field label="Quotation number" required error={errors.quotationNumber} htmlFor="q-number">
                             <input id="q-number" className="input" value={form.quotationNumber} onChange={set('quotationNumber')} />
                         </Field>
-                        <Field label="Company" htmlFor="q-issuer">
-                            <select id="q-issuer" className="select" value={form.companyId || 1} onChange={(e) => setForm((f) => ({ ...f, companyId: Number(e.target.value) }))}>
-                                <option value={1}>Mohindra Mechanical Works</option>
-                                <option value={2}>Mohindra Engineering Company</option>
-                                <option value={3}>Roto N Print Pack Industries</option>
-                                <option value={4}>Azad Paper Industries</option>
+                        <Field label="Quotation from" htmlFor="q-issuer">
+                            <select id="q-issuer" className="select" value={form.companyId || 1} onChange={(e) => setCompanyId(Number(e.target.value))}>
+                                {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                             </select>
                         </Field>
                         <Field label="Date" htmlFor="q-date"><input id="q-date" className="input" type="date" value={form.quotationDate} onChange={set('quotationDate')} /></Field>
@@ -122,6 +126,12 @@ export default function QuotationForm({ initial, parties, editing, onSave, onCan
                     </div>
                 </div>
 
+                <DetailsEditor
+                    details={form.details || null}
+                    onChange={(details) => setForm((f) => ({ ...f, details }))}
+                    onFormat={(format) => setForm((f) => withTotal(applyFormat(f, format)))}
+                />
+
                 <div className="card">
                     <div className="card-head">
                         <h3>Machines</h3>
@@ -146,7 +156,7 @@ export default function QuotationForm({ initial, parties, editing, onSave, onCan
                                     <tr key={index}>
                                         <td><input className="input" aria-label="Machine name" value={item.machineName} onChange={(e) => updateItem(index, 'machineName', e.target.value)} /></td>
                                         <td><input className="input" aria-label="Model" value={item.machineModel} onChange={(e) => updateItem(index, 'machineModel', e.target.value)} /></td>
-                                        <td><input className="input" aria-label="Specifications" value={item.specifications} onChange={(e) => updateItem(index, 'specifications', e.target.value)} /></td>
+                                        <td><textarea className="textarea" rows={Math.min(9, item.specifications.split('\n').length)} aria-label="Specifications" value={item.specifications} onChange={(e) => updateItem(index, 'specifications', e.target.value)} /></td>
                                         <td><input className="input" type="number" min="0" aria-label="Quantity" value={item.quantity} onChange={(e) => updateItem(index, 'quantity', e.target.value)} /></td>
                                         <td><input className="input" type="number" min="0" aria-label="Unit price" value={item.unitPrice} onChange={(e) => updateItem(index, 'unitPrice', e.target.value)} /></td>
                                         <td className="num"><strong>{formatCurrency(item.amount)}</strong></td>

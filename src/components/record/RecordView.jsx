@@ -1,4 +1,6 @@
-import { Pencil, Trash2 } from 'lucide-react';
+import { FileDown, Pencil, Printer, Trash2 } from 'lucide-react';
+import { useCompany } from '../../context/CompanyContext';
+import { printRecordPdf } from '../../utils/printHtml';
 import { ContactLinks } from '../contact/ContactInputs';
 import { Modal } from '../ui';
 
@@ -16,6 +18,12 @@ function Value({ value, kind }) {
 }
 
 export default function RecordView({ title, rows, onClose, onEdit, onDelete }) {
+    const { company } = useCompany();
+    const downloadPdf = () => printRecordPdf({
+        title,
+        company,
+        rows: rows.map((r) => ({ label: r.label, value: typeof r.value === 'string' || typeof r.value === 'number' ? r.value : '' }))
+    });
     return (
         <Modal
             size="lg"
@@ -28,6 +36,8 @@ export default function RecordView({ title, rows, onClose, onEdit, onDelete }) {
                             <Trash2 /> Delete
                         </button>
                     )}
+                    <button type="button" className="btn" onClick={downloadPdf} title="Print these details"><Printer /> Print</button>
+                    <button type="button" className="btn" onClick={downloadPdf} title="Opens the print window: choose Save as PDF"><FileDown /> Download PDF</button>
                     <button type="button" className="btn" onClick={onClose}>Close</button>
                     {onEdit && <button type="button" className="btn btn-primary" onClick={onEdit}><Pencil /> Edit</button>}
                 </>

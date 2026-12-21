@@ -156,6 +156,9 @@ a.stat:hover { border-color: var(--border-strong); box-shadow: var(--shadow-md);
 .machine-row .field > label { font-size: 12px; }
 
 /* ---------- Quotation form / print screen ---------- */
+.items-table .textarea { min-height: 36px; padding: 6px 10px; }
+.format-section { display: flex; flex-direction: column; gap: 8px; }
+.format-section-head { display: flex; gap: 8px; align-items: center; }
 .items-table .input { min-height: 36px; padding: 6px 10px; }
 .items-table td { padding: 8px 8px; }
 .items-table th { padding: 10px 8px; }
@@ -165,6 +168,17 @@ a.stat:hover { border-color: var(--border-strong); box-shadow: var(--shadow-md);
 
 .print-hint { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; margin-bottom: 16px; border-radius: 10px; background: var(--info-soft); color: var(--info); font-size: 14px; }
 .print-hint svg { width: 18px; height: 18px; flex-shrink: 0; margin-top: 2px; }
+.paper-choice { display: grid; gap: 10px; margin-top: 14px; }
+.paper-choice .btn { justify-content: flex-start; white-space: normal; text-align: left; }
+.print-hint.format-hint { background: #fff4d6; color: #7a4d00; }
+.format-select { width: auto; max-width: min(420px, 100%); text-overflow: ellipsis; }
+.format-select.needed { border-color: #d98e04; box-shadow: 0 0 0 2px #ffe3a3; font-weight: 600; }
+.issuer-select { width: auto; max-width: 320px; text-overflow: ellipsis; }
+.table .issuer-select { width: 215px; padding-left: 10px; padding-right: 30px; font-size: 13px; }
+/* Edit / Save / Print stay in view while scrolling down the sheet. */
+.print-head { position: sticky; top: var(--topbar-h); z-index: 5; padding-top: 10px; margin-bottom: 16px; background: var(--bg); }
+@media (max-width: 760px) { .print-head { position: static; } }
+.print-head > * { margin-bottom: 0; padding-bottom: 12px; }
 .print-toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
 .cal-panel { padding: 16px; margin-bottom: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
 .cal-panel-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 12px; }

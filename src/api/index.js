@@ -63,6 +63,8 @@ export const authApi = {
 export const companyApi = {
     get: () => http.get('/company', { auth: false }),
     update: (details) => http.put('/company', details),
+    // All our companies (quotation letterheads) -> [{ id, name, shortName, ... }]
+    list: () => http.get('/companies'),
     // Company Team page -> { team: { Owners: [...], Technical: [...], ... } | null }
     getTeam: () => http.get('/company/team'),
     saveTeam: (team) => http.put('/company/team', { team })

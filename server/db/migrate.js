@@ -24,6 +24,10 @@ const COLUMN_UPGRADES = [
     ['quotations', 'warranty', 'TEXT NULL'],
     ['quotations', 'installation_terms', 'TEXT NULL'],
     ['quotations', 'bank_details', 'TEXT NULL'],
+    // Which of our companies the quotation is from (company.id). NULL = the main company (1).
+    ['quotations', 'company_id', 'TINYINT NULL'],
+    // Detailed format: { heading, sections: [{ title, text }], optional: [{ name, amount }] }. NULL = short format.
+    ['quotations', 'details', 'MEDIUMTEXT NULL'],
     ['events', 'event_time', 'VARCHAR(5) NULL'],
     ['events', 'salesperson_id', 'VARCHAR(40) NULL'],
     ['events', 'notes', 'TEXT NULL'],

@@ -6,6 +6,9 @@ export const quotationFields = [
     { key: 'quotationDate', col: 'quotation_date', type: 'date' },
     { key: 'partyId', col: 'party_id' },
     { key: 'companyName', col: 'company_name' },
+    // Our own company the quotation is from (companyName above is the customer).
+    { key: 'companyId', col: 'company_id', type: 'int' },
+    { key: 'details', col: 'details', type: 'json' },
     { key: 'partyName', col: 'party_name' },
     { key: 'salespersonName', col: 'salesperson_name' },
     { key: 'mobile', col: 'mobile' },

@@ -15,7 +15,7 @@ import adminRoutes from './routes/admin.js';
 import authRoutes from './routes/auth.js';
 import callsRoutes from './routes/calls.js';
 import backupRoutes from './routes/backup.js';
-import { ensureCompanyRow, readCompany, readTeam, updateCompany, updateTeam } from './routes/company.js';
+import { ensureCompanyRow, listCompanies, readCompany, readTeam, updateCompany, updateTeam } from './routes/company.js';
 import cardScanRoutes from './routes/card-scan.js';
 import crudRoutes from './routes/crud.js';
 import ourWebsitesRoutes, { ensureOurWebsites } from './routes/our-websites.js';
@@ -44,6 +44,7 @@ app.use('/api/auth', authRoutes);
 app.get('/api/company', readCompany);
 app.use('/api', requireAuth);
 app.put('/api/company', requireAdmin, updateCompany);
+app.get('/api/companies', listCompanies);
 app.get('/api/company/team', readTeam);
 app.put('/api/company/team', requireAdmin, updateTeam);
 
