@@ -398,7 +398,7 @@ export default function SalespersonDetail() {
                             {quotations.map((q, i) => (
                                 <tr key={q.id}>
                                     <td className="sheet-sno">{i + 1}</td>
-                                    <td className="sheet-strong"><Link to={`/quotations?edit=${q.id}`}>{q.quotationNumber}</Link></td>
+                                    <td className="sheet-strong"><Link to={`/quotations?open=${q.id}`}>{q.quotationNumber}</Link></td>
                                     <td className="sheet-num">{q.quotationDate ? formatDate(q.quotationDate) : '—'}</td>
                                     <td>{q.companyName || '—'}</td>
                                     <td>{q.partyName || '—'}</td>

@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
-import RecordView from '../../components/record/RecordView';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import DownloadMenu from '../../components/bulk/DownloadMenu';
-import { useSearchParams } from 'react-router-dom';
-import { Eye, FileText, Pencil, Plus, Printer, Search, Share2, Trash2 } from 'lucide-react';
+import { useLocation, useSearchParams } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, Eye, FileText, Pencil, Plus, Printer, Search, Share2, Trash2 } from 'lucide-react';
 import { companyApi, partiesApi, quotationsApi } from '../../api';
 import ExportButton from '../../components/bulk/ExportButton';
 import BulkUploadModal from '../../components/bulk/BulkUploadModal';
@@ -10,9 +9,10 @@ import { quotationTotals } from '../../components/quotation/quotationSheet';
 import { printTableReport } from '../../utils/printHtml';
 import { csvBlob } from '../../utils/spreadsheet';
 import { Badge, EmptyState, ErrorState, Loading, PageHeader, SearchSelect, useConfirm } from '../../components/ui';
-import { FORMAT_GROUPS, QUOTATION_FORMATS, addFormatTexts, companyChange, formatOf, suggestFormats } from '../../config/quotationFormats';
+import { QUOTATION_FORMATS, addFormatTexts, companyChange } from '../../config/quotationFormats';
 import ImportButtons from '../../components/bulk/ImportButtons';
 import WordQuotations from './WordQuotations';
+import FormatSelect from './FormatSelect';
 import { QUOTATION_COLUMNS, QUOTATION_ITEM_COLUMNS } from '../../config/columns';
 import { useLoad } from '../../hooks/useLoad';
 import { optional } from '../../api/client';
@@ -41,6 +41,11 @@ const blankQuotation = (quotations) => ({
     paymentTerms: '', deliveryTerms: '', warranty: '', installationTerms: '', bankDetails: '', notes: '', details: null,
     status: 'Draft', totalAmount: 0
 });
+
+// The quotation that was open last, shown first when the page opens again.
+const LAST_OPEN = 'lastQuotation';
+const rememberOpen = (id) => { try { sessionStorage.setItem(LAST_OPEN, id); } catch { /* not kept then */ } };
+const lastOpen = () => { try { return sessionStorage.getItem(LAST_OPEN); } catch { return null; } };
 
 // Download CSV / Print / Share: one row per quotation.
 const LIST_COLUMNS = [
@@ -91,24 +96,6 @@ const toIso = (value) => {
     return '';
 };
 
-// The format of a quotation in the list; the ones that suit its machine come first.
-function FormatSelect({ quotation, disabled, onChange }) {
-    const value = formatOf(quotation);
-    const suggested = useMemo(() => suggestFormats(quotation), [quotation]);
-    const options = (formats) => formats.map((f) => <option key={f.id} value={f.id}>{f.label}</option>);
-    return (
-        <select className={`select issuer-select format-select${value ? '' : ' needed'}`} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} aria-label={`Quotation format for ${quotation.quotationNumber}`} title="Quotation format">
-            <option value="">{value ? 'Short: only machine and price' : 'Choose format...'}</option>
-            {value === 'own' && <option value="own" disabled>Own format</option>}
-            {suggested.length > 0 && <optgroup label="Suggested for this machine">{options(suggested)}</optgroup>}
-            {FORMAT_GROUPS.map(({ group, formats }) => {
-                const rest = formats.filter((f) => !suggested.includes(f));
-                return rest.length > 0 && <optgroup key={group} label={group}>{options(rest)}</optgroup>;
-            })}
-        </select>
-    );
-}
-
 export default function Quotations() {
     const confirm = useConfirm();
     const { user } = useAuth();
@@ -121,8 +108,8 @@ export default function Quotations() {
     const [query, setQuery] = useState('');
     const [filters, setFilters] = useState({ status: '', partyId: '', companyId: '' });
     const [form, setForm] = useState(null); // { initial, editingId } while the form is open
-    const [viewing, setViewing] = useState(null); // quotation whose details are open (read-only)
     const [printing, setPrinting] = useState(null); // props of QuotationPrintView while the print screen is open
+    const [showList, setShowList] = useState(false); // the page opens with a quotation's sheet; true = the table of all
     const [showImport, setShowImport] = useState(null); // 'excel' or 'word' while the import is open
 
     const quotations = data?.quotations;
@@ -178,6 +165,7 @@ export default function Quotations() {
     // Opens the print screen. What is changed there is saved, or goes back into the open form (setInForm).
     const openPrint = (quotation, { download = false, setInForm } = {}) => {
         const base = { data: quotation, autoDownload: download };
+        if (!setInForm) rememberOpen(quotation.id);
         if (setInForm) setPrinting({ ...base, onChange: setInForm });
         else if (!canEdit(user, 'quotations', quotation)) setPrinting(base);
         else {
@@ -190,27 +178,61 @@ export default function Quotations() {
         }
     };
 
-    // ?new=1, ?edit=<id> and ?pdf=<id> come from other pages (dashboard, search, party and salesperson pages).
+    // "Quotations" in the menu while the list or a form is open: back to the sheet (asks when something is unsaved).
+    const location = useLocation();
+    const lastVisit = useRef(location.key);
+    const leaveSheet = useRef(null); // asks about unsaved changes on the open sheet: may it close?
+    useEffect(() => {
+        if (lastVisit.current === location.key) return;
+        lastVisit.current = location.key;
+        if (location.search || location.state?.keepOpen) return;
+        const toSheet = async () => {
+            if (printing && !form) return;
+            if (printing && !(await leaveSheet.current())) return;
+            if (form && !(await confirm({ title: 'Leave without saving?', message: 'What you typed in the open quotation form is not saved.', confirmLabel: 'Leave', danger: true }))) return;
+            setPrinting(null);
+            setForm(null);
+            setShowList(false);
+        };
+        toSheet();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [location]);
+
+    // ?new=1, ?open=<id> and ?pdf=<id> come from other pages (dashboard, search, party and salesperson pages).
     useEffect(() => {
         if (!data) return;
-        const editId = searchParams.get('edit');
+        const openId = searchParams.get('open') || searchParams.get('edit'); // 'edit' = older links
         const pdfId = searchParams.get('pdf');
         if (pdfId) {
             const found = data.quotations.find((q) => q.id === pdfId);
             if (found) openPrint(found, { download: true });
-            setSearchParams({}, { replace: true });
-        } else if (editId) {
-            const found = data.quotations.find((q) => q.id === editId);
-            // Someone who may not edit this quotation still gets to see it.
-            if (found && canEdit(user, 'quotations', found)) setForm({ initial: found, editingId: found.id });
-            else if (found) setPrinting({ data: found });
-            setSearchParams({}, { replace: true });
+            setSearchParams({}, { replace: true, state: { keepOpen: true } });
+        } else if (openId) {
+            const found = data.quotations.find((q) => q.id === openId);
+            if (found) openPrint(found);
+            setSearchParams({}, { replace: true, state: { keepOpen: true } });
         } else if (searchParams.get('new') === '1') {
             if (canCreate(user, 'quotations')) setForm({ initial: blankQuotation(data.quotations), editingId: null });
-            setSearchParams({}, { replace: true });
+            setSearchParams({}, { replace: true, state: { keepOpen: true } });
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [data, user, searchParams, setSearchParams]);
+
+    // The page shows a sheet straight away: the one that was open last, or else the first of the list.
+    useEffect(() => {
+        if (!data?.quotations.length || form || printing || showList || location.search) return;
+        openPrint(data.quotations.find((q) => q.id === lastOpen()) || data.quotations[0]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [data, form, printing, showList, location.search]);
+
+    const switchTo = async (quotation) => {
+        if (quotation && quotation.id !== printing.data.id && (await leaveSheet.current())) openPrint(quotation);
+    };
+    const startNew = async () => {
+        if (printing && !(await leaveSheet.current())) return;
+        setPrinting(null);
+        setForm({ initial: blankQuotation(quotations), editingId: null });
+    };
 
     const visible = useMemo(() => {
         const words = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -226,10 +248,10 @@ export default function Quotations() {
     const save = async (quotation) => {
         try {
             if (form.editingId) await quotationsApi.update({ ...quotation, id: form.editingId });
-            else await quotationsApi.create(quotation);
+            else rememberOpen((await quotationsApi.create(quotation)).id);
             showToast(form.editingId ? 'Quotation updated' : 'Quotation saved');
+            await reload({ silent: true }); // first, so that the sheet opens with what was saved
             setForm(null);
-            reload({ silent: true });
         } catch (err) {
             showToast(/already exists/.test(err.message) ? 'That quotation number is already used' : err.message, 'error');
         }
@@ -299,6 +321,14 @@ export default function Quotations() {
         return quotationsApi.bulkCreate(list);
     };
 
+    // After an import the list shows what came in.
+    const showImported = async () => {
+        reload({ silent: true });
+        if (printing && !(await leaveSheet.current())) return;
+        setPrinting(null);
+        setShowList(true);
+    };
+
     // Quotations read from Word files. Our own company is known from the bank details or company name in the text.
     const importLetters = (letters) => {
         const plain = (text) => String(text || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -316,22 +346,26 @@ export default function Quotations() {
     if (error) return <ErrorState message={error} onRetry={reload} />;
     if (loading && !data) return <Loading label="Loading quotations..." />;
 
+    const openIndex = printing ? quotations.findIndex((q) => q.id === printing.data.id) : -1;
     const hasFilters = query || filters.status || filters.partyId || filters.companyId;
 
     return (
         <>
-            {viewing && (
-                <RecordView
-                    title={`Quotation ${viewing.quotationNumber}`}
-                    rows={LIST_COLUMNS.filter(([label]) => label !== 'S.No').map(([label, get]) => ({ label, value: get(viewing, 0), kind: label === 'Mobile' ? 'tel' : undefined }))
-                        .concat([{ label: 'Address', value: viewing.address }])}
-                    onClose={() => setViewing(null)}
-                    onEdit={canEdit(user, 'quotations', viewing) ? () => { setForm({ initial: viewing, editingId: viewing.id }); setViewing(null); } : null}
-                    onDelete={canDelete(user, 'quotations') ? () => { const v = viewing; setViewing(null); remove(v); } : null}
-                />
+            {printing && !form && (
+                <div className="quote-nav">
+                    <button type="button" className="icon-btn" onClick={() => switchTo(quotations[openIndex - 1])} disabled={openIndex <= 0} aria-label="Previous quotation" title="Previous quotation"><ChevronLeft /></button>
+                    <SearchSelect className="quote-pick" value={printing.data.id} onChange={(id) => switchTo(quotations.find((q) => q.id === id))} aria-label="Choose a quotation" searchPlaceholder="Search by number, party or machine..."
+                        options={quotations.map((q) => ({ value: q.id, label: `${q.quotationNumber} - ${q.companyName}`, sub: [q.machineDetails[0]?.machineName, formatCurrency(q.totalAmount)].filter(Boolean).join(' · ') }))} />
+                    <button type="button" className="icon-btn" onClick={() => switchTo(quotations[openIndex + 1])} disabled={openIndex < 0 || openIndex >= quotations.length - 1} aria-label="Next quotation" title="Next quotation"><ChevronRight /></button>
+                    <span className="muted">{openIndex + 1} of {quotations.length}</span>
+                    <span className="quote-nav-actions">
+                        {canCreate(user, 'quotations') && canBulkUpload(user, 'quotations') && <ImportButtons onPick={setShowImport} />}
+                        {canCreate(user, 'quotations') && <button type="button" className="btn btn-primary" onClick={startNew}><Plus /> Add New</button>}
+                    </span>
+                </div>
             )}
             {printing && (
-                <QuotationPrintView {...printing} companies={companies} onClose={() => setPrinting(null)} />
+                <QuotationPrintView key={printing.data.id || 'new'} {...printing} companies={companies} onClose={() => { setPrinting(null); if (!form) setShowList(true); }} leaveRef={leaveSheet} />
             )}
 
             {/* Kept mounted (hidden) while printing so the unsaved form is still there when you come back. */}
@@ -351,7 +385,7 @@ export default function Quotations() {
                 </div>
             )}
 
-            {!form && !printing && (
+            {!form && !printing && (showList || !quotations.length) && (
                 <div>
                     <PageHeader title="Quotations" subtitle={`${quotations.length} quotations`}>
                         {canCreate(user, 'quotations') && canBulkUpload(user, 'quotations') && <ImportButtons onPick={setShowImport} />}
@@ -412,8 +446,8 @@ export default function Quotations() {
                                     </thead>
                                     <tbody>
                                         {visible.map((q) => (
-                                            <tr key={q.id}>
-                                                <td data-label="Quote"><strong>{q.quotationNumber}</strong></td>
+                                            <tr key={q.id} className="opens" onClick={(e) => { if (!e.target.closest('button, a, select, input, .menu')) openPrint(q); }}>
+                                                <td data-label="Quote"><button type="button" className="quote-open" onClick={() => openPrint(q)} title="Open the quotation">{q.quotationNumber}</button></td>
                                                 <td data-label="Quotation from">
                                                     <select className="select issuer-select" value={q.companyId || 1} disabled={!canEdit(user, 'quotations', q)} onChange={(e) => changeCompany(q, Number(e.target.value))} aria-label={`Our company for ${q.quotationNumber}`}>
                                                         {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -440,7 +474,7 @@ export default function Quotations() {
                                                         <button type="button" className="btn btn-sm btn-primary" onClick={() => openPrint(q)} title="Print on your pre-printed quotation paper">
                                                             <Printer /> Print
                                                         </button>
-                                                        <button type="button" className="icon-btn" onClick={() => setViewing(q)} title="View details" aria-label={`View ${q.quotationNumber}`}><Eye /></button>
+                                                        <button type="button" className="icon-btn" onClick={() => openPrint(q)} title="Open the quotation" aria-label={`Open ${q.quotationNumber}`}><Eye /></button>
                                                         <ShareMenu quotation={q} companies={companies} onDownload={() => openPrint(q, { download: true })} />
                                                         {canEdit(user, 'quotations', q) && <button type="button" className="icon-btn" onClick={() => setForm({ initial: q, editingId: q.id })} aria-label={`Edit ${q.quotationNumber}`}><Pencil /></button>}
                                                         {canDelete(user, 'quotations') && <button type="button" className="icon-btn danger" onClick={() => remove(q)} aria-label={`Delete ${q.quotationNumber}`}><Trash2 /></button>}
@@ -461,7 +495,7 @@ export default function Quotations() {
                     columns={IMPORT_COLUMNS}
                     onLetters={importLetters}
                     onRows={importQuotations}
-                    onDone={() => reload({ silent: true })}
+                    onDone={showImported}
                     onClose={() => setShowImport(null)}
                 />
             )}
@@ -471,7 +505,7 @@ export default function Quotations() {
                     columns={IMPORT_COLUMNS}
                     hint="One row per machine. Rows with the same Quotation No become one quotation; an empty Quotation No gets the next number. Totals are worked out from quantity, price, discount and GST."
                     onUpload={importQuotations}
-                    onDone={() => reload({ silent: true })}
+                    onDone={showImported}
                     onClose={() => setShowImport(null)}
                 />
             )}

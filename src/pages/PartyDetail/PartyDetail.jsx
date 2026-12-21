@@ -226,7 +226,7 @@ export default function PartyDetail() {
                                 {quotations.map((q) => (
                                     <li key={q.id}>
                                         <div style={{ flex: 1 }}>
-                                            <Link to={`/quotations?edit=${q.id}`} className="cell-main">{q.quotationNumber}</Link>
+                                            <Link to={`/quotations?open=${q.id}`} className="cell-main">{q.quotationNumber}</Link>
                                             <div className="feed-time">{formatDate(q.quotationDate)} · {formatCurrency(q.totalAmount)}</div>
                                         </div>
                                         <Badge>{q.status}</Badge>

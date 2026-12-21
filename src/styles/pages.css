@@ -173,6 +173,9 @@ a.stat:hover { border-color: var(--border-strong); box-shadow: var(--shadow-md);
 .table .format-select { display: block; margin-top: 6px; }
 .format-select.needed { border-color: #d98e04; box-shadow: 0 0 0 2px #ffe3a3; font-weight: 600; }
 .issuer-select { width: auto; max-width: 320px; text-overflow: ellipsis; }
+.table tr.opens { cursor: pointer; }
+.quote-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.quote-open:hover { text-decoration: underline; }
 .word-quotes .input { min-width: 130px; }
 .word-quotes td { vertical-align: top; }
 .table .issuer-select { width: 215px; padding-left: 10px; padding-right: 30px; font-size: 13px; }
@@ -180,6 +183,9 @@ a.stat:hover { border-color: var(--border-strong); box-shadow: var(--shadow-md);
 .print-head { position: sticky; top: var(--topbar-h); z-index: 5; padding-top: 10px; margin-bottom: 16px; background: var(--bg); }
 @media (max-width: 760px) { .print-head { position: static; } }
 .print-head > * { margin-bottom: 0; padding-bottom: 12px; }
+.quote-nav { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.quote-nav .quote-pick { width: min(440px, 60vw); }
+.quote-nav-actions { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; }
 .print-toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
 .cal-panel { padding: 16px; margin-bottom: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
 .cal-panel-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 12px; }

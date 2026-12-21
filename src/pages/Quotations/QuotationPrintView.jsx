@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, FileDown, Info, Pencil, Printer, Save, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, FileDown, Info, List, Pencil, Printer, Save, SlidersHorizontal } from 'lucide-react';
 import {
     buildSheetHtml,
     DEFAULT_CALIBRATION,
     loadCalibration,
+    quotationTotals,
     saveCalibration
 } from '../../components/quotation/quotationSheet';
 import { attachEditing } from '../../components/quotation/sheetEditing';
 import { Modal, PageHeader, useConfirm } from '../../components/ui';
-import { companyChange } from '../../config/quotationFormats';
+import { addFormatTexts, companyChange, QUOTATION_FORMATS } from '../../config/quotationFormats';
+import FormatSelect from './FormatSelect';
 import { useCompany } from '../../context/CompanyContext';
 
 const PAGE_W = 794; // A4 width in CSS pixels
@@ -35,9 +37,10 @@ function Slider({ label, value, min, max, step, unit, onChange }) {
  *   onCompanyChange - async (companyId) => saved?; a company chosen here is saved straight away
  *   onEdit       - (quotation) => void; opens the full form
  *   onChange     - (quotation) => void; for an open form, called after every change instead of the above
+ *   leaveRef     - ref that gets: async () => may the sheet close? (asks when something is unsaved)
  *   autoDownload - open the print dialog with the letterhead straight away (used by Share > Download PDF)
  */
-export default function QuotationPrintView({ data: initial, companies = [], onSave, onCompanyChange, onEdit, onChange, onClose, autoDownload = false }) {
+export default function QuotationPrintView({ data: initial, companies = [], onSave, onCompanyChange, onEdit, onChange, onClose, leaveRef, autoDownload = false }) {
     const confirm = useConfirm();
     const editable = Boolean(onSave || onChange);
     // version makes the sheet load again after every change, also when the change was not valid
@@ -128,7 +131,8 @@ export default function QuotationPrintView({ data: initial, companies = [], onSa
     const save = async () => {
         const current = commit();
         setBusy(true);
-        if (await onSave(current)) setDirty(false);
+        const saved = await onSave(current);
+        setDirty(!saved);
         setBusy(false);
     };
 
@@ -147,12 +151,24 @@ export default function QuotationPrintView({ data: initial, companies = [], onSa
         else if (await chooseCompany(id)) pendingPrint.current = { withLetterhead: false };
     };
 
-    const back = async () => {
+    // The machines and prices stay; the heading, specifications and features come from the format. Saved straight away.
+    const chooseFormat = async (id) => {
+        const current = commit();
+        if (current.details && !(await confirm({ title: 'Change the format?', message: `The heading, specifications and features on the sheet are ${id ? 'replaced' : 'removed'}. Machines and prices stay.`, confirmLabel: 'Change format' }))) return;
+        const format = QUOTATION_FORMATS.find((f) => f.id === id);
+        const next = format ? addFormatTexts(current, format) : { ...current, details: null };
+        change({ ...next, totalAmount: quotationTotals(next).grand });
+        if (onSave) await save();
+    };
+
+    const mayLeave = async () => {
         const before = latest.current;
         const unsaved = !onChange && (commit() !== before || dirty);
-        if (unsaved && !(await confirm({ title: 'Leave without saving?', message: 'The changes you made on the sheet are not saved.', confirmLabel: 'Leave', danger: true }))) return;
-        onClose();
+        if (unsaved && !(await confirm({ title: 'Leave without saving?', message: 'The changes you made on the sheet are not saved.', confirmLabel: 'Leave', danger: true }))) return false;
+        return true;
     };
+    const back = async () => { if (await mayLeave()) onClose(); };
+    useEffect(() => { if (leaveRef) leaveRef.current = mayLeave; });
 
     const updateCalibration = (patch) => {
         const next = { ...calibration, ...patch };
@@ -174,7 +190,7 @@ export default function QuotationPrintView({ data: initial, companies = [], onSa
         <div>
             <div className="print-head">
             <PageHeader title={`Quotation ${data.quotationNumber}`} subtitle={data.companyName}>
-                <button type="button" className="btn" onClick={back}><ArrowLeft /> Back</button>
+                <button type="button" className="btn" onClick={back}>{onChange ? <><ArrowLeft /> Back</> : <><List /> All quotations</>}</button>
                 {editable && <button type="button" className="btn" onClick={startEditing} title="Change the text on the sheet"><Pencil /> Edit</button>}
                 {onEdit && <button type="button" className="btn" onClick={() => onEdit(commit())} title="Open the full form: format, machines, GST, bank details"><SlidersHorizontal /> Full form</button>}
                 {onSave && <button type="button" className={dirty ? 'btn btn-primary' : 'btn'} onClick={save} disabled={busy}><Save /> {busy ? 'Saving...' : 'Save'}</button>}
@@ -214,6 +230,7 @@ export default function QuotationPrintView({ data: initial, companies = [], onSa
                 <select className="select issuer-select" value={companyId} disabled={!editable} onChange={(e) => chooseCompany(Number(e.target.value))} aria-label="Quotation from (our company)" title="Quotation from (our company)">
                     {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
+                {editable && <FormatSelect quotation={data} onChange={chooseFormat} />}
                 <div className="segmented" role="group" aria-label="Preview mode">
                     <button type="button" className={view === 'sheet' ? 'active' : ''} onClick={() => setView('sheet')}>Full sheet</button>
                     <button type="button" className={view === 'print' ? 'active' : ''} onClick={() => setView('print')}>Print only</button>

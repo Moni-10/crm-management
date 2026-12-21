@@ -34,7 +34,7 @@ export const SEARCH_GROUPS = [
         icon: FileText,
         title: (q) => q.quotationNumber,
         subtitle: (q) => [q.companyName, q.status, q.totalAmount ? `₹${Number(q.totalAmount).toLocaleString('en-IN')}` : ''].filter(Boolean).join(' · '),
-        link: (q) => `/quotations?edit=${q.id}`
+        link: (q) => `/quotations?open=${q.id}`
     },
     {
         key: 'calls',

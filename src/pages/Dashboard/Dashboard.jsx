@@ -386,7 +386,7 @@ export default function Dashboard() {
                                 <tbody>
                                     {view.recentQuotations.map((q) => (
                                         <tr key={q.id}>
-                                            <td><Link to={`/quotations?edit=${q.id}`} className="cell-main">{q.quotationNumber}</Link><div className="cell-sub">{q.companyName}</div></td>
+                                            <td><Link to={`/quotations?open=${q.id}`} className="cell-main">{q.quotationNumber}</Link><div className="cell-sub">{q.companyName}</div></td>
                                             <td className="num">{formatCompactCurrency(q.totalAmount)}</td>
                                             <td><Badge>{q.status}</Badge></td>
                                         </tr>
