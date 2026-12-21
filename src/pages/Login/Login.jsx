@@ -15,15 +15,24 @@ const FEATURES = [
     { icon: ChartNoAxesCombined, label: 'Reports', tone: 'k' },
 ];
 
+// "Remember Me" fills in the email next time; the password is always asked for.
+const EMAIL_KEY = 'rememberedEmail';
+const savedEmail = () => { try { return localStorage.getItem(EMAIL_KEY) || ''; } catch { return ''; } };
+const saveEmail = (email) => {
+    try {
+        if (email) localStorage.setItem(EMAIL_KEY, email); else localStorage.removeItem(EMAIL_KEY);
+    } catch { /* storage unavailable */ }
+};
+
 export default function Login() {
     const { status, login } = useAuth();
     const { company } = useCompany();
     const navigate = useNavigate();
     const location = useLocation();
-    const [email, setEmail] = useState('');
+    const [email, setEmail] = useState(savedEmail);
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
-    const [remember, setRemember] = useState(false);
+    const [remember, setRemember] = useState(() => savedEmail() !== '');
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
 
@@ -36,7 +45,8 @@ export default function Login() {
         setError('');
         setBusy(true);
         try {
-            await login(email.trim(), password, remember);
+            await login(email.trim(), password);
+            saveEmail(remember ? email.trim() : '');
             navigate(destination, { replace: true });
         } catch (err) {
             setError(err.message || 'Could not log in');
