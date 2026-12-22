@@ -120,15 +120,53 @@ export const PAGINATE = `
         sheet.querySelector('.flow').style.setProperty('--fs', fontSize + 'pt');
         return sheet;
     }
+    // A paragraph that does not fit is split: the lines that fit stay at the bottom of this sheet and the
+    // rest goes on the next one, so no empty space is left. Both pieces are the same row, clipped
+    // (the second one shifted up), so an editable text stays whole in each piece.
+    function split(row, flow) {
+        var part = row.querySelector('.c-part');
+        if (!part) return null;
+        var lh = parseFloat(getComputedStyle(part).lineHeight) || parseFloat(getComputedStyle(part).fontSize) * 1.2;
+        var shown = parseFloat(row.getAttribute('data-shown') || '0'); // height already printed on earlier sheets
+        var box = part.getBoundingClientRect();
+        var total = Math.round((box.height - shown) / lh);
+        var fit = Math.floor((flow.getBoundingClientRect().bottom - (box.top + shown) + 0.5) / lh);
+        if (total < 2 || fit < 1 || fit >= total) return null;
+        var rest = row.cloneNode(true);
+        row.style.height = fit * lh + 'px';
+        row.style.overflow = 'hidden';
+        rest.className = 'row';
+        rest.style.marginTop = '0';
+        rest.style.height = (total - fit) * lh + 'px';
+        rest.style.overflow = 'hidden';
+        rest.setAttribute('data-shown', shown + fit * lh);
+        rest.querySelector('.c-part').style.marginTop = -(shown + fit * lh) + 'px';
+        ['.c-no', '.c-rs', '.c-p'].forEach(function (s) { var c = rest.querySelector(s); if (c) c.innerHTML = ''; });
+        return rest;
+    }
     function layout(fontSize) {
         document.querySelectorAll('.sheet').forEach(function (s, i) { if (i) s.remove(); });
         var sheet = newSheet(fontSize);
         document.querySelector('.sheet').replaceWith(sheet);
         var flow = sheet.querySelector('.flow');
         var count = 1;
-        rows.forEach(function (row) {
+        var queue = rows.map(function (r) { return r.cloneNode(true); });
+        while (queue.length) {
+            var row = queue.shift();
             flow.appendChild(row);
-            if (flow.scrollHeight <= flow.clientHeight + 1 || flow.children.length === 1) return;
+            if (flow.scrollHeight <= flow.clientHeight + 1) continue;
+            var rest = split(row, flow);
+            if (rest) {
+                sheet.querySelector('.contd').textContent = 'Contd. on next page';
+                var cont = newSheet(fontSize);
+                sheet.after(cont);
+                sheet = cont;
+                count += 1;
+                flow = sheet.querySelector('.flow');
+                queue.unshift(rest);
+                continue;
+            }
+            if (flow.children.length === 1) continue; // alone on the sheet and cannot be split: leave it
             // Full: carry on on a new sheet, together with titles that would be left alone at the bottom.
             var move = [row];
             var before = row.previousElementSibling;
@@ -143,7 +181,7 @@ export const PAGINATE = `
             count += 1;
             flow = sheet.querySelector('.flow');
             move.forEach(function (r) { flow.appendChild(r); });
-        });
+        }
         return count;
     }
 
@@ -179,4 +217,5 @@ export const DETAILED_STYLES = `
 .dt .u { text-decoration: underline; }
 .dt .contd { text-align: right; font-size: calc(var(--fs) - 1.5pt); font-style: italic; }
 @media screen { .sheet + .sheet { margin-top: 16px; } }
+@media print { .dt .contd { display: none; } }
 `;

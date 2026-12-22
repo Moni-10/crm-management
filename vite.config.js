@@ -1,11 +1,16 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 
 // https://vite.dev/config/
-export default defineConfig({
-  plugins: [react()],
-  server: {
-    // Forward API calls to the Express backend (see server/)
-    proxy: { '/api': 'http://localhost:3001' },
-  },
+export default defineConfig(({ mode }) => {
+  // Use the same API_PORT as the Express server (.env), so the proxy always points at it.
+  const env = loadEnv(mode, process.cwd(), '')
+  const apiPort = env.API_PORT || 3001
+  return {
+    plugins: [react()],
+    server: {
+      // Forward API calls to the Express backend (see server/)
+      proxy: { '/api': `http://localhost:${apiPort}` },
+    },
+  }
 })
