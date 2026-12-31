@@ -53,16 +53,16 @@ const NAV_GROUPS = [
     {
         label: 'Overview',
         items: [
-            { to: '/', color: '#2563eb', label: 'Dashboard', icon: LayoutDashboard },
+            { to: '/', color: '#c8161d', label: 'Dashboard', icon: LayoutDashboard },
             { to: '/company', color: '#7c3aed', label: 'Company Team', icon: Users },
-            { to: '/company-profile', color: '#0891b2', label: 'Company Profile', icon: ContactRound },
+            { to: '/company-profile', color: '#57575c', label: 'Company Profile', icon: ContactRound },
             { to: '/our-websites', color: '#059669', label: 'Our Websites', icon: Globe2 }
         ]
     },
     {
         label: 'Cards & Quotations',
         items: [
-            { to: '/visiting-cards', color: '#0284c7', label: 'Visiting Cards', icon: Contact, section: 'cards' },
+            { to: '/visiting-cards', color: '#c8161d', label: 'Visiting Cards', icon: Contact, section: 'cards' },
             { to: '/quotations', color: '#ca8a04', label: 'Quotations', icon: FileText, section: 'quotations' },
             { to: '/price-lists', color: '#1d6f42', label: 'Price Excel', icon: ExcelIcon, section: 'quotations' }
         ]
@@ -78,7 +78,7 @@ const NAV_GROUPS = [
     {
         label: 'Old Data & Salespersons',
         items: [
-            { to: '/imported-data', color: '#4f46e5', label: 'Old Party Data', icon: Upload, section: 'importedData' },
+            { to: '/imported-data', color: '#d1454b', label: 'Old Party Data', icon: Upload, section: 'importedData' },
             { to: '/salespersons', color: '#db2777', label: 'Salespersons', icon: Users, section: 'salespersons' }
         ]
     },

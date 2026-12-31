@@ -378,8 +378,8 @@ table { border-collapse: collapse; width: 100%; }
 
 /* ---------- Print colour-control strip: the one signature detail ---------- */
 .cmyk-strip { display: flex; height: 4px; border-radius: 2px; overflow: hidden; }
-.cmyk-strip span:nth-child(1) { background: #00a6d6; flex: 1; }
-.cmyk-strip span:nth-child(2) { background: #d6246e; flex: 1; }
+.cmyk-strip span:nth-child(1) { background: #303030; flex: 1; }
+.cmyk-strip span:nth-child(2) { background: #c8161d; flex: 1; }
 .cmyk-strip span:nth-child(3) { background: #f2b705; flex: 1; }
 .cmyk-strip span:nth-child(4) { background: #1b2333; flex: 1; }
 :root[data-theme='dark'] .cmyk-strip span:nth-child(4) { background: #5b6b8c; }
@@ -444,7 +444,7 @@ table { border-collapse: collapse; width: 100%; }
         radial-gradient(420px 200px at 100% 0%, color-mix(in srgb, var(--primary) 14%, transparent), transparent 70%),
         var(--surface);
 }
-.sp-hero::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: linear-gradient(#00a6d6, #d6246e, #f2b705); }
+.sp-hero::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: linear-gradient(#303030, #c8161d, #f2b705); }
 .sp-hero-main { display: flex; align-items: center; gap: 18px; min-width: 0; }
 .sp-hero h1 { font-size: 26px; margin: 0 0 4px; }
 .sp-hero-sub { display: flex; gap: 10px; flex-wrap: wrap; color: var(--text-2); font-size: 14px; }
@@ -454,14 +454,14 @@ table { border-collapse: collapse; width: 100%; }
 .avatar.xl { width: 72px; height: 72px; font-size: 26px; border-radius: 50%; }
 .sp-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 18px; }
 .sp-stat {
-    --tone: #00a6d6;
+    --tone: #303030;
     display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: 14px;
     background: var(--surface); border: 1px solid var(--border);
 }
 .sp-stat > svg { flex: none; width: 40px; height: 40px; padding: 9px; border-radius: 12px; color: var(--tone); background: color-mix(in srgb, var(--tone) 14%, transparent); }
 .sp-stat b { display: block; font-size: 22px; font-family: var(--font-display); line-height: 1.1; }
 .sp-stat span { font-size: 13px; color: var(--text-2); }
-.sp-stat.tone-m { --tone: #d6246e; }
+.sp-stat.tone-m { --tone: #c8161d; }
 .sp-stat.tone-y { --tone: #e0a800; }
 .sp-stat.tone-g { --tone: var(--success); }
 .sp-tabs { display: flex; gap: 6px; margin-bottom: 14px; border-bottom: 1px solid var(--border); }

@@ -5,10 +5,10 @@ import * as THREE from 'three';
 // two clusters of meshed, glowing gears with orbiting data rings in opposite corners,
 // a flowing particle "data wave" floor, drifting dust, and mouse parallax.
 
-const CYAN = 0x00b4e6;
-const MAGENTA = 0xe0287a;
+const CYAN = 0xff6b70;
+const MAGENTA = 0xc8161d;
 const YELLOW = 0xf5bd0a;
-const STEEL = 0x8fa3d1;
+const STEEL = 0xb4b4ba;
 
 // Soft round sprite so points glow instead of rendering as squares.
 function dotTexture() {
@@ -82,7 +82,7 @@ function makeGear(teeth, color) {
         new THREE.Mesh(
             geometry,
             new THREE.MeshStandardMaterial({
-                color: 0x1a2640, metalness: 0.85, roughness: 0.28,
+                color: 0x303030, metalness: 0.85, roughness: 0.28,
                 emissive: color, emissiveIntensity: 0.12, transparent: true, opacity: 0.92,
             }),
         ),
@@ -116,11 +116,11 @@ export default function LoginScene() {
         mount.appendChild(renderer.domElement);
 
         const scene = new THREE.Scene();
-        scene.fog = new THREE.FogExp2(0x070b16, 0.028);
+        scene.fog = new THREE.FogExp2(0x111112, 0.028);
         const camera = new THREE.PerspectiveCamera(45, mount.clientWidth / mount.clientHeight, 0.1, 200);
         camera.position.set(0, 1.5, 20);
 
-        scene.add(new THREE.AmbientLight(0x8899cc, 0.5));
+        scene.add(new THREE.AmbientLight(0xbbb4b4, 0.5));
         const lights = [
             [CYAN, [-8, 6, 8]],
             [MAGENTA, [9, -4, 6]],
@@ -242,7 +242,7 @@ export default function LoginScene() {
         dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
         const dust = new THREE.Points(
             dustGeo,
-            new THREE.PointsMaterial({ size: 0.14, map: sprite, color: 0xbfd0ff, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }),
+            new THREE.PointsMaterial({ size: 0.14, map: sprite, color: 0xffd6d6, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }),
         );
         scene.add(dust);
 

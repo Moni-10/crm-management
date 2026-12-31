@@ -1,12 +1,12 @@
-/* Contact strip matching the supplied navy/orange footer reference. */
+/* Contact strip matching the supplied charcoal and red of the logo. */
 .team-footer {
     position: relative; isolation: isolate; display: flex; align-items: center; gap: 0;
     min-height: 44px; overflow: hidden; padding: 0 21px; border-radius: 0;
-    background: #052c5e; color: #fff;
+    background: #303030; color: #fff;
 }
 .team-footer::after {
     content: ''; position: absolute; z-index: -1; inset: 0 0 0 auto; width: 27%;
-    background: #ff7900; clip-path: polygon(16% 0, 100% 0, 100% 100%, 0 100%);
+    background: #c8161d; clip-path: polygon(16% 0, 100% 0, 100% 100%, 0 100%);
 }
 .team-footer span { display: flex; align-items: center; gap: 10px; width: auto; padding-right: 27px; font-size: 11px; white-space: nowrap; }
 .team-footer span + span::before { content: ''; width: 1px; height: 23px; margin-right: 23px; background: rgba(255,255,255,.72); }

@@ -64,7 +64,7 @@ const ACTIVITY_ICONS = {
 // Quotation statuses in pipeline order, with the colour each one uses.
 const PIPELINE = [
     { status: 'Draft', tone: 'var(--key)' },
-    { status: 'Sent', tone: 'var(--primary)' },
+    { status: 'Sent', tone: 'var(--info)' },
     { status: 'Approved', tone: 'var(--success)' },
     { status: 'Rejected', tone: 'var(--danger)' },
     { status: 'Expired', tone: 'var(--warning)' }

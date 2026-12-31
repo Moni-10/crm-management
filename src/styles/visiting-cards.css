@@ -66,7 +66,7 @@ button.visiting-card-thumb{width:100%;padding:0;border:0;border-bottom:1px solid
 .visiting-card-lines a.visiting-card-wa:hover{background:#16a34a26}
 
 /* Dark mode: the primary blue is light, so the Front/Back labels use dark ink. */
-:root[data-theme='dark'] .card-photo-label { color: #0a0f1c; }
+:root[data-theme='dark'] .card-photo-label { color: #1a0a0a; }
 .card-scan-tip{margin:12px 0 0;color:var(--text-3);font-size:12px}
 
 /* The card's lines, one under another, as printed: one column, no icons. */
@@ -100,9 +100,9 @@ button.visiting-card-thumb{width:100%;padding:0;border:0;border-bottom:1px solid
 
 /* Upload Card / Fill Form buttons: a click opens that panel below them */
 .card-add-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:18px}
-.card-add-buttons button{display:flex;align-items:center;justify-content:center;gap:10px;padding:15px 18px;border:0;border-radius:12px;background:#003a78;color:#fff;font:inherit;font-size:16px;font-weight:800;cursor:pointer}
-.card-add-buttons button:hover{background:#004c9c}
-.card-add-buttons button.active{box-shadow:inset 0 -4px 0 #c1121f}
+.card-add-buttons button{display:flex;align-items:center;justify-content:center;gap:10px;padding:15px 18px;border:0;border-radius:12px;background:#c8161d;color:#fff;font:inherit;font-size:16px;font-weight:800;cursor:pointer}
+.card-add-buttons button:hover{background:#a01016}
+.card-add-buttons button.active{box-shadow:inset 0 -5px 0 #303030}
 .card-add-buttons button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .card-add-buttons svg{flex:none;width:20px;height:20px}
 .card-add-buttons .chevron{transition:transform .2s}

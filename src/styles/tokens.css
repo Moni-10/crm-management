@@ -1,85 +1,85 @@
 /* Design tokens. Every colour in the app comes from here, so light and dark stay in sync.
-   Direction: print-shop precision. Ink-navy chrome, one red accent from the MMW letterhead,
+   Direction: print-shop precision. The red and charcoal of the MMW logo,
    and the CMYK process colours used as data hues. */
 
 :root,
 :root[data-theme='light'] {
     color-scheme: light;
 
-    --bg: #f2f4f8;
+    --bg: #f5f5f6;
     --surface: #ffffff;
-    --surface-2: #f7f8fb;
-    --surface-3: #eef1f6;
-    --border: #e1e6ee;
-    --border-strong: #c9d1de;
+    --surface-2: #fafafa;
+    --surface-3: #f0f0f1;
+    --border: #e5e5e7;
+    --border-strong: #cfcfd3;
 
-    --text: #101828;
-    --text-2: #46526a;
-    --text-3: #66728a;
+    --text: #1c1c1e;
+    --text-2: #4b4b50;
+    --text-3: #6c6c72;
 
-    --primary: #073b73;
-    --primary-hover: #052d59;
-    --primary-soft: #e3edf8;
+    --primary: #c8161d;
+    --primary-hover: #a01016;
+    --primary-soft: #fdeaea;
     --on-primary: #ffffff;
 
-    --brand-red: #bd1622;
+    --brand-red: #c8161d;
 
     --success: #137a3f;
     --success-soft: #def5e8;
     --warning: #a35a00;
     --warning-soft: #fdf0d5;
-    --danger: #c62828;
+    --danger: #b3261e;
     --danger-soft: #fde7e7;
     --info: #0b559b;
     --info-soft: #e3effd;
 
     /* CMYK process colours, used as data hues */
-    --cyan: #1265a8;
-    --cyan-soft: #dcecf9;
-    --magenta: #bd1622;
-    --magenta-soft: #f9e2e4;
+    --cyan: #5a5a60;
+    --cyan-soft: #ececee;
+    --magenta: #c8161d;
+    --magenta-soft: #fbe3e4;
     --yellow: #b98100;
     --yellow-soft: #fbf0cf;
-    --key: #273247;
-    --key-soft: #e6e9f0;
+    --key: #303030;
+    --key-soft: #e9e9ea;
 
-    /* Sidebar follows the theme: light here, ink-navy in dark mode */
+    /* Sidebar follows the theme: light here, charcoal in dark mode */
     --sidebar-bg: #ffffff;
-    --sidebar-text: #46526a;
-    --sidebar-text-strong: #101828;
-    --sidebar-muted: #66728a;
-    --sidebar-hover: #f2f4f8;
-    --sidebar-active: #e3edf8;
-    --sidebar-border: #e1e6ee;
+    --sidebar-text: #4b4b50;
+    --sidebar-text-strong: #1c1c1e;
+    --sidebar-muted: #6c6c72;
+    --sidebar-hover: #f5f5f6;
+    --sidebar-active: #fdeaea;
+    --sidebar-border: #e5e5e7;
     --brand-mark-bg: #ffffff;
-    --brand-mark-fg: #0c1424;
+    --brand-mark-fg: #303030;
 
-    --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.06);
-    --shadow-md: 0 4px 16px -4px rgba(16, 24, 40, 0.12);
-    --shadow-pop: 0 18px 40px -12px rgba(16, 24, 40, 0.3);
-    --overlay: rgba(10, 16, 30, 0.55);
+    --shadow-sm: 0 1px 2px rgba(28, 28, 30, 0.06);
+    --shadow-md: 0 4px 16px -4px rgba(28, 28, 30, 0.12);
+    --shadow-pop: 0 18px 40px -12px rgba(28, 28, 30, 0.3);
+    --overlay: rgba(20, 20, 22, 0.55);
 
-    --focus: #0b559b;
+    --focus: #c8161d;
 }
 
 :root[data-theme='dark'] {
     color-scheme: dark;
 
-    --bg: #0a0f1c;
-    --surface: #111a2e;
-    --surface-2: #16213a;
-    --surface-3: #1c2945;
-    --border: #25324e;
-    --border-strong: #35445f;
+    --bg: #121213;
+    --surface: #1c1c1e;
+    --surface-2: #232326;
+    --surface-3: #2d2d31;
+    --border: #37373b;
+    --border-strong: #4c4c52;
 
-    --text: #e8ecf4;
-    --text-2: #a9b4c9;
-    --text-3: #8b98b0;
+    --text: #efeff0;
+    --text-2: #bababf;
+    --text-3: #9a9aa1;
 
-    --primary: #62a9e8;
-    --primary-hover: #83bdf0;
-    --primary-soft: #142e4b;
-    --on-primary: #0a0f1c;
+    --primary: #f4757a;
+    --primary-hover: #f8989c;
+    --primary-soft: #40191c;
+    --on-primary: #1a0a0a;
 
     --success: #4cc783;
     --success-soft: #12301f;
@@ -90,31 +90,31 @@
     --info: #6ea8ff;
     --info-soft: #14284a;
 
-    --cyan: #62a9e8;
-    --cyan-soft: #102d48;
+    --cyan: #b4b4ba;
+    --cyan-soft: #2d2d31;
     --magenta: #f05c66;
     --magenta-soft: #3a171b;
     --yellow: #f3c64a;
     --yellow-soft: #352b0b;
-    --key: #b8c3da;
-    --key-soft: #1f2a42;
+    --key: #cfcfd3;
+    --key-soft: #323236;
 
-    --sidebar-bg: #070c17;
-    --sidebar-text: #aab5cb;
+    --sidebar-bg: #0d0d0e;
+    --sidebar-text: #bababf;
     --sidebar-text-strong: #ffffff;
-    --sidebar-muted: #7d8aa5;
+    --sidebar-muted: #8f8f96;
     --sidebar-hover: rgba(255, 255, 255, 0.06);
     --sidebar-active: rgba(255, 255, 255, 0.1);
     --sidebar-border: rgba(255, 255, 255, 0.07);
     --brand-mark-bg: #ffffff;
-    --brand-mark-fg: #0c1424;
+    --brand-mark-fg: #303030;
 
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
     --shadow-md: 0 4px 16px -4px rgba(0, 0, 0, 0.5);
     --shadow-pop: 0 18px 40px -12px rgba(0, 0, 0, 0.7);
-    --overlay: rgba(2, 5, 12, 0.7);
+    --overlay: rgba(5, 5, 6, 0.7);
 
-    --focus: #8aa2ff;
+    --focus: #f4757a;
 }
 
 :root {

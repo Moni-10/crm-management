@@ -38,20 +38,20 @@
 .team-photo-field label { color: var(--text-2); font-size: 11px; font-weight: 700; }.team-photo-field input { position: absolute; width: 1px; height: 1px; opacity: 0; }.team-photo-field label span { display: block; width: max-content; margin-top: 7px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--primary); cursor: pointer; }
 @media(max-width:700px){.owner-list{grid-template-columns:1fr}.team-highlights{grid-template-columns:1fr}.team-banner{min-height:300px;aspect-ratio:auto;background-size:auto 100%;background-position:62% top}.team-banner>div{padding:12px;background:#ffffffe8;border-radius:12px}}
 
-/* MMW brand palette: navy blue and red only. */
-.team-page { --orange: #bd1622; }
-.team-banner span { color: #bd1622; }
-.team-kpis > div { background: linear-gradient(135deg, #073b73, #05264c); }
+/* MMW brand palette: the red and charcoal of the logo. */
+.team-page { --orange: #c8161d; }
+.team-banner span { color: #c8161d; }
+.team-kpis > div { background: linear-gradient(135deg, #454548, #262628); }
 .team-kpis > div:nth-child(2) { background: linear-gradient(135deg, #d72a36, #a90f1a); }
-.team-kpis > div:nth-child(3) { background: linear-gradient(135deg, #1265a8, #073b73); }
-.team-kpis > div:nth-child(4) { background: linear-gradient(135deg, #0b4e8a, #05264c); }
-.owner-list b { background: #bd1622; }
-.team-highlights h3 svg,.team-highlights p svg { color: #bd1622; }
-.app-contact-footer::after { background: #bd1622; }
-.profile-cover-copy > span { color: #bd1622; }
+.team-kpis > div:nth-child(3) { background: linear-gradient(135deg, #5c5c61, #38383b); }
+.team-kpis > div:nth-child(4) { background: linear-gradient(135deg, #a90f1a, #74090f); }
+.owner-list b { background: #c8161d; }
+.team-highlights h3 svg,.team-highlights p svg { color: #c8161d; }
+.app-contact-footer::after { background: #c8161d; }
+.profile-cover-copy > span { color: #c8161d; }
 
 /* The banner is always a light picture, so its heading keeps dark ink in dark mode too. */
-.team-banner h1 { color: #082b5a; }
+.team-banner h1 { color: #303030; }
 
-/* Designation pill in the department cards: dark blue, white text (like the red Founder pill). */
-.team-page .team-card-info .team-role-pill { display: inline-block !important; width: auto !important; max-width: 100%; margin-top: 3px; padding: 3px 10px !important; border-radius: 999px; background: #062b5c !important; color: #fff !important; -webkit-text-fill-color: #fff; opacity: 1 !important; font-size: 11px !important; font-weight: 700 !important; line-height: 1.4; }
+/* Designation pill in the department cards: charcoal, white text (like the red Founder pill). */
+.team-page .team-card-info .team-role-pill { display: inline-block !important; width: auto !important; max-width: 100%; margin-top: 3px; padding: 3px 10px !important; border-radius: 999px; background: #303030 !important; color: #fff !important; -webkit-text-fill-color: #fff; opacity: 1 !important; font-size: 11px !important; font-weight: 700 !important; line-height: 1.4; }
