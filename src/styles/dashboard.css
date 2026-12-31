@@ -37,9 +37,9 @@
 .dash-hero p { margin: 0; color: #a9b6d0; }
 .dash-hero-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
 .dash-btn-light { background: #fff; color: #0c1424; border-color: #fff; font-weight: 700; }
-.dash-btn-light:hover { background: #eef2fb; color: #0c1424; }
+.dash-hero .dash-btn-light:hover:not(:disabled) { background: #eef2fb; color: #0c1424; }
 .dash-btn-ghost { background: rgba(255, 255, 255, 0.08); color: #fff; border-color: rgba(255, 255, 255, 0.22); }
-.dash-btn-ghost:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+.dash-hero .dash-btn-ghost:hover:not(:disabled) { background: #fff; border-color: #fff; color: #000; }
 .dash-hero-figures { display: grid; grid-template-columns: repeat(2, minmax(170px, 1fr)); gap: 12px; }
 .dash-fig {
     display: flex; flex-direction: column; gap: 2px; padding: 16px 18px; border-radius: 16px; text-decoration: none;
