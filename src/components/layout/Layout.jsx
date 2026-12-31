@@ -98,6 +98,9 @@ const NAV_GROUPS = [
     }
 ];
 
+// Phone and tablet: the pages used most, always at the bottom of the screen. "Menu" opens all of them.
+const TAB_BAR = [['/', 'Home'], ['/parties', 'Parties'], ['/quotations', 'Quotations'], ['/price-lists', 'Price Excel']];
+
 const isActive = (to, pathname) => (to === '/' ? pathname === '/' : pathname === to || pathname.startsWith(`${to}/`));
 
 export default function Layout() {
@@ -112,6 +115,7 @@ export default function Layout() {
                 .map((item) => (item.sections && !canView(user, item.sections[0]) ? { ...item, to: item.also[0] } : item))
         }))
         .filter((group) => group.items.length > 0);
+    const tabs = TAB_BAR.map(([to, label]) => ({ ...navGroups.flatMap((g) => g.items).find((item) => item.to === to), label })).filter((item) => item.to);
     const [menuOpen, setMenuOpen] = useState(false);
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [companyExpanded, setCompanyExpanded] = useState(false);
@@ -194,6 +198,12 @@ export default function Layout() {
                     </div>
                     <strong>Mohindra Mechanical Works</strong>
                 </footer>
+                <nav className="tab-bar" aria-label="Quick links">
+                    {tabs.map(({ to, label, icon: Icon }) => (
+                        <Link key={to} to={to} className={!menuOpen && isActive(to, pathname) ? 'active' : ''} aria-current={isActive(to, pathname) ? 'page' : undefined}><Icon aria-hidden="true" />{label}</Link>
+                    ))}
+                    <button type="button" className={menuOpen ? 'active' : ''} onClick={() => setMenuOpen(true)} aria-expanded={menuOpen}><Menu aria-hidden="true" />Menu</button>
+                </nav>
             </div>
         </div>
     );

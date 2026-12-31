@@ -9,6 +9,7 @@ import { cleanHtml, htmlToText } from '../../components/quotation/richText';
 import DownloadMenu from '../../components/ui/DownloadMenu';
 import SharedLines, { changeGroups, findShared } from './SharedLines';
 import RichToolbar from '../../components/quotation/RichToolbar';
+import SheetZoom from '../../components/quotation/SheetZoom';
 import { CATEGORIES, categoryOf, OTHER } from '../../config/quotationCategories';
 import { letterheadHtml, priceListFromWord, priceListsFromExcel, STANDARD_HEAD } from '../../utils/priceExcel';
 import { changedLines } from '../../utils/priceLines';
@@ -33,13 +34,15 @@ function PriceSheet({ list, editable, sheet, onDirty }) {
     const history = useRef([]);
     const caret = useRef(null);
     const [draft, setDraft] = useState({ body: list.body, version: 0 });
-    const [scale, setScale] = useState(1);
+    const [fit, setFit] = useState(1);
+    const [big, setBig] = useState(false);
+    const scale = big ? Math.max(fit, 0.95) : fit;
     const [height, setHeight] = useState(PAGE_H);
     const html = useMemo(() => `${buildPriceHtml({ title: list.title, body: draft.body }, { editable })}<!-- ${draft.version} -->`, [list.title, draft, editable]);
 
     useEffect(() => {
         const element = box.current;
-        const observer = new ResizeObserver(() => setScale(Math.min(1, (element.clientWidth - 34) / PAGE_W)));
+        const observer = new ResizeObserver(() => setFit(Math.min(1, (element.clientWidth - 34) / PAGE_W)));
         observer.observe(element);
         return () => observer.disconnect();
     }, []);
@@ -71,12 +74,15 @@ function PriceSheet({ list, editable, sheet, onDirty }) {
         caret.current = null;
     };
     return (
-        <div className="sheet-box" ref={box}>
-            <div style={{ width: PAGE_W * scale, height: height * scale }}>
+        <>
+        {fit < 0.9 && <SheetZoom big={big} onChange={setBig} />}
+        <div className={`sheet-box ${big ? 'is-big' : ''}`} ref={box}>
+            <div style={{ flex: 'none', width: PAGE_W * scale, height: height * scale }}>
                 <iframe ref={frame} title={list.title} srcDoc={html} onLoad={onLoad}
                     style={{ width: PAGE_W, height, border: 0, transform: `scale(${scale})`, transformOrigin: 'top left', background: '#fff', boxShadow: '0 2px 12px rgba(0,0,0,0.25)' }} />
             </div>
         </div>
+        </>
     );
 }
 
@@ -105,6 +111,7 @@ export default function PriceLists() {
     const [open, setOpen] = useState(null); // the price list on the page
     const [title, setTitle] = useState('');
     const [renaming, setRenaming] = useState(false);
+    const [tools, setTools] = useState(false); // phone: the editing tools show after Edit
     const [category, setCategory] = useState('');
     const [dirty, setDirty] = useState(false);
     const [busy, setBusy] = useState('');
@@ -137,6 +144,7 @@ export default function PriceLists() {
         savedBody.current = list.body;
         setTitle(list.title);
         setRenaming(list.title === NEW_TITLE);
+        setTools(false);
         setCategory(list.category);
         setDirty(false);
         try { sessionStorage.setItem(LAST_OPEN, list.id); } catch { /* starts with the first one then */ }
@@ -235,6 +243,7 @@ export default function PriceLists() {
         frame.contentWindow.print();
     };
     const startEditing = () => {
+        setTools(true);
         const { frame, editor } = sheet.current;
         const field = frame.contentDocument.querySelector('h1, td') || frame.contentDocument.querySelector('.page');
         editor.current.focusAt(0);
@@ -325,12 +334,9 @@ export default function PriceLists() {
         <>
             <div className="price-bar">
                 <h1>Price Excel</h1>
-                <div className="quote-nav price-nav">
-                    <button type="button" className="icon-btn" onClick={() => openList(all[openIndex - 1].id)} disabled={openIndex <= 0} aria-label="Previous price list" title="Previous price list"><ChevronLeft /></button>
-                    <SearchSelect className="quote-pick" value={open?.id || ''} onChange={(id) => id && id !== open?.id && openList(id)} aria-label="Choose a price list" searchPlaceholder="Search by machine..."
-                        options={all.map((l) => ({ value: l.id, label: l.title, sub: [l.category, l.priceSet].filter(Boolean).join(' · ') }))} />
-                    <button type="button" className="icon-btn" onClick={() => openList(all[openIndex + 1].id)} disabled={openIndex < 0 || openIndex >= all.length - 1} aria-label="Next price list" title="Next price list"><ChevronRight /></button>
-                    <span className="muted">{openIndex + 1} of {all.length}</span>
+                <div className="search-field">
+                    <Search aria-hidden="true" />
+                    <input className="input" placeholder="Search machine, size or price" value={query} onChange={(e) => { setQuery(e.target.value); setFolds({}); }} aria-label="Search price lists" />
                 </div>
                 <div className="page-actions price-actions">
                     {mayCreate && (
@@ -355,10 +361,13 @@ export default function PriceLists() {
             {shared && <SharedLines {...shared} onClose={closeShared} onChanged={() => setRound((n) => n + 1)} />}
 
             <div className="price-page">
-                <aside className="library-side">
-                    <div className="search-field">
-                        <Search aria-hidden="true" />
-                        <input className="input" placeholder="Search machine, size or price" value={query} onChange={(e) => { setQuery(e.target.value); setFolds({}); }} aria-label="Search price lists" />
+                <aside className={`library-side ${query.trim() ? 'is-searching' : ''}`}>
+                    <div className="quote-nav price-nav">
+                        <button type="button" className="icon-btn" onClick={() => openList(all[openIndex - 1].id)} disabled={openIndex <= 0} aria-label="Previous price list" title="Previous price list"><ChevronLeft /></button>
+                        <SearchSelect className="quote-pick" value={open?.id || ''} onChange={(id) => id && id !== open?.id && openList(id)} aria-label="Choose a price list" searchPlaceholder="Search by machine..."
+                            options={all.map((l) => ({ value: l.id, label: l.title, sub: [l.category, l.priceSet].filter(Boolean).join(' · ') }))} />
+                        <button type="button" className="icon-btn" onClick={() => openList(all[openIndex + 1].id)} disabled={openIndex < 0 || openIndex >= all.length - 1} aria-label="Next price list" title="Next price list"><ChevronRight /></button>
+                        <span className="muted">{openIndex + 1} of {all.length}</span>
                     </div>
                     <div className="library-list">
                         {parts.length === 0 && <EmptyState icon={FileSpreadsheet} title={query ? 'No price list found' : 'No price lists yet'}>{query ? 'Try another word.' : 'Import your price Excel files or add a new one.'}</EmptyState>}
@@ -369,7 +378,7 @@ export default function PriceLists() {
                                     <section key={key}>
                                         <h3><button type="button" className={group.some((l) => l.id === open?.id) ? 'has-open' : ''} onClick={() => setFolds((f) => ({ ...f, [key]: !unfolded(key) }))} aria-expanded={unfolded(key)}><ChevronDown className={unfolded(key) ? '' : 'folded'} /> {name} <span>{group.length}</span></button></h3>
                                         {unfolded(key) && group.map((l) => (
-                                            <button key={l.id} type="button" className={l.id === open?.id ? 'active' : ''} aria-pressed={l.id === open?.id} onClick={() => l.id !== open?.id && openList(l.id)}>
+                                            <button key={l.id} type="button" className={l.id === open?.id ? 'active' : ''} aria-pressed={l.id === open?.id} onClick={() => { if (l.id !== open?.id) openList(l.id); if (window.matchMedia('(max-width: 1240px)').matches) setQuery(''); /* the results lie over the sheet there */ }}>
                                                 <strong>{l.title}</strong>
                                                 <span>{[l.priceSet, l.listDate?.split('-').reverse().join('-')].filter(Boolean).join(' · ')}</span>
                                             </button>
@@ -401,7 +410,7 @@ export default function PriceLists() {
                                 {mayEdit && <button type="button" className="btn" onClick={() => setRenaming((r) => !r)} aria-expanded={renaming} title="Change the name of this price list"><Pencil /> Rename</button>}
                                 {mayCreate && <button type="button" className="btn" onClick={saveAsFormat} disabled={Boolean(busy)} title="Keep this sheet in the list as well, to use it again"><BookmarkPlus /> Save as format</button>}
                             </div>
-                            <div className="rich-row">
+                            <div className={`rich-row ${tools || dirty ? '' : 'is-closed'}`}>
                                 <RichToolbar columns canEdit={mayEdit} editor={{ get current() { return sheet.current?.editor.current || null; } }} onChanged={() => sheet.current?.changed()}
                                     getAll={() => { const body = sheet.current.body(); return { html: body, text: htmlToText(body) }; }} />
                                 {mayEdit && (

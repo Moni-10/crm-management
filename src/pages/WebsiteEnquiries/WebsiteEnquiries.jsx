@@ -317,16 +317,16 @@ export default function WebsiteEnquiries() {
                                 {pageRows.map((e) => (
                                     <tr key={e.id}>
                                         <td data-label="S.No">{e.sno}</td>
-                                        <td data-label="Response">{e.response || '-'}</td>
-                                        <td data-label="Date" style={{ whiteSpace: 'nowrap' }}>{e.date || '-'}</td>
-                                        <td data-label="Name">{e.name || '-'}</td>
-                                        <td data-label="Company">{e.company || '-'}</td>
-                                        <td data-label="Machines">{e.machine || '-'}</td>
-                                        <td data-label="Location">{e.location || '-'}</td>
-                                        <td data-label="Contact No">{e.contactNo || '-'}</td>
-                                        <td data-label="Email" style={{ overflowWrap: 'anywhere' }}>{e.email ? <ContactLinks value={e.email} kind="mail" /> : '-'}</td>
-                                        <td data-label="Sales Person">{e.salesperson || '-'}</td>
-                                        <td data-label="Noted" style={{ whiteSpace: 'pre-line', overflowWrap: 'break-word' }}>{e.noted || '-'}</td>
+                                        <td data-label="Response" data-empty={!e.response || undefined}>{e.response || '-'}</td>
+                                        <td data-label="Date" data-empty={!e.date || undefined} style={{ whiteSpace: 'nowrap' }}>{e.date || '-'}</td>
+                                        <td data-label="Name" data-empty={!e.name || undefined}>{e.name || '-'}</td>
+                                        <td data-label="Company" data-empty={!e.company || undefined}>{e.company || '-'}</td>
+                                        <td data-label="Machines" data-empty={!e.machine || undefined}>{e.machine || '-'}</td>
+                                        <td data-label="Location" data-empty={!e.location || undefined}>{e.location || '-'}</td>
+                                        <td data-label="Contact No" data-empty={!e.contactNo || undefined}>{e.contactNo ? <ContactLinks value={e.contactNo} /> : '-'}</td>
+                                        <td data-label="Email" data-empty={!e.email || undefined} style={{ overflowWrap: 'anywhere' }}>{e.email ? <ContactLinks value={e.email} kind="mail" /> : '-'}</td>
+                                        <td data-label="Sales Person" data-empty={!e.salesperson || undefined}>{e.salesperson || '-'}</td>
+                                        <td data-label="Noted" data-empty={!e.noted || undefined} style={{ whiteSpace: 'pre-line', overflowWrap: 'break-word' }}>{e.noted || '-'}</td>
                                         <td className="actions">
                                             <div className="row-actions">
                                                 <button type="button" className="icon-btn" onClick={() => setViewing(e)} title="View details" aria-label={`View enquiry ${e.sno}`}><Eye /></button>

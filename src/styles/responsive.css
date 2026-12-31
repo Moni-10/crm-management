@@ -88,3 +88,96 @@
     .dash-hero-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .dash-fig { flex-direction: column; align-items: flex-start; }
 }
+
+/* ---------- Easy to use with a finger ---------- */
+/* Phone and tablet: a bar at the bottom with the pages used most. */
+@media (max-width: 1000px) {
+    :root { --tab-bar: calc(60px + env(safe-area-inset-bottom)); }
+    .tab-bar {
+        position: fixed; inset: auto 0 0; z-index: 880; display: flex; height: var(--tab-bar); padding-bottom: env(safe-area-inset-bottom);
+        background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08);
+    }
+    .tab-bar > * {
+        flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+        border: 0; border-top: 3px solid transparent; background: none; color: var(--text-2); font: inherit; font-size: 11.5px; font-weight: 600;
+        text-decoration: none; white-space: nowrap; cursor: pointer; touch-action: manipulation;
+    }
+    .tab-bar svg { width: 22px; height: 22px; }
+    .tab-bar .active { border-top-color: var(--primary); color: var(--primary); }
+    /* The keyboard is open: the bar would only take away room. */
+    body:has(input:focus, textarea:focus, iframe:focus) .tab-bar { display: none; }
+    .app-body { padding-bottom: var(--tab-bar); }
+    .app-contact-footer { position: relative; } /* not static: its red corner is placed inside it */
+    .toast-stack { bottom: calc(var(--tab-bar) + 12px); }
+    .menu-btn { display: none; }
+
+    .sheet-zoom { display: inline-flex; min-height: 40px; margin: 0 0 10px; }
+    .sheet-box.is-big { justify-content: flex-start; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+}
+
+@media (max-width: 700px) {
+    .topbar { flex-wrap: nowrap; height: var(--topbar-h); padding-top: 0; padding-bottom: 0; }
+    .gs { order: 0; flex: 1 1 0; min-width: 0; }
+    .topbar-spacer { display: none; }
+
+    /* Many buttons: like an app, a picture with its name below, all of them the same size. */
+    .page-actions:has(> :nth-child(5)), .quote-nav-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; width: 100%; }
+    .page-actions.price-actions { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+    .quote-nav-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .page-actions:has(> :nth-child(5)) .menu-wrap { min-width: 0; }
+    .page-actions:has(> :nth-child(5)) > .btn, .page-actions:has(> :nth-child(5)) > .icon-btn, .page-actions:has(> :nth-child(5)) > .menu-wrap > .btn, .quote-nav-actions > .btn {
+        flex-direction: column; justify-content: center; gap: 5px; width: 100%; height: 100%; min-height: 62px; padding: 7px 3px;
+        font-size: 11.5px; line-height: 1.2; text-align: center; white-space: normal;
+    }
+    .page-actions:has(> :nth-child(5)) .btn > svg, .page-actions:has(> :nth-child(5)) > .icon-btn > svg, .quote-nav-actions .btn > svg { width: 20px; height: 20px; }
+    .page-actions:has(> :nth-child(5)) > .icon-btn { border: 1px solid var(--border-strong); background: var(--surface); }
+    .page-actions:has(> :nth-child(5)) > .icon-btn.danger::after { content: 'Delete'; font-weight: 600; }
+    .page-actions > .btn:nth-child(5):last-child { grid-column: span 4; flex-direction: row; min-height: 46px; }
+    .page-actions:has(> :nth-child(5)) > .menu-wrap > .btn > svg:last-child:not(:first-child) { display: none; }
+
+    /* Records as cards: what is not filled in is left out. */
+    .table.stack td[data-empty] { display: none; }
+    .table.stack td[data-label='Email'], .table.stack td[data-label='EMAIL ID'] { flex-wrap: wrap; justify-content: space-between; }
+    .table.stack td[data-label='Email'] > div { margin-left: auto; }
+    .table.stack td a { padding: 4px 0; }
+    .table.stack tr { padding: 14px 16px; }
+    .table.stack td.actions { border-top: 1px dashed var(--border); margin-top: 8px; }
+    .table.stack .row-actions { justify-content: space-between; }
+    .table.stack .row-actions .icon-btn { min-width: 44px; min-height: 44px; }
+    .party-cards tbody tr { display: flex !important; flex-direction: column; }
+    .party-cards td[data-label='Company'] { order: -1; font-size: 16.5px; }
+    .party-cards td[data-label='Company']::before { content: none !important; }
+
+    /* Price Excel */
+    .price-head { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .price-head .price-title, .price-head > select.price-pick { grid-column: 1 / -1; }
+    .price-head .select.price-pick:not(select) { padding-left: 8px; padding-right: 24px; background-position-x: calc(100% - 8px); font-size: 11.5px; letter-spacing: -0.02em; }
+    .rich-row.is-closed { display: none; }
+    .rich-save:disabled { display: none; }
+    .rich-save.btn-primary { bottom: calc(var(--tab-bar) + 12px); }
+    .app-main .menu-wrap > .menu { bottom: calc(var(--tab-bar) + 10px); }
+}
+
+/* Footer on a phone: the company in the red strip, below it phone, email and place side by side. */
+@media (max-width: 760px) {
+    .app-contact-footer { flex-direction: column-reverse; align-items: stretch; gap: 0; padding: 0; }
+    .app-contact-footer > strong { margin: 0; padding: 11px 14px; background: #c8161d; font-size: 14px; text-align: center; }
+    .app-footer-details { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr); align-items: stretch; gap: 0; height: auto; padding: 6px 0; }
+    .app-footer-details a, .app-footer-details span {
+        flex-direction: column; justify-content: center; gap: 6px; min-height: 58px; padding: 6px 3px;
+        font-size: 11px; line-height: 1.3; text-align: center; white-space: normal; overflow-wrap: anywhere;
+    }
+    .app-footer-details > * + * { border-left: 1px solid rgba(255, 255, 255, 0.25); }
+    .app-contact-footer svg { flex: none; width: 19px; height: 19px; }
+}
+@media (max-width: 360px) { .tab-bar > * { font-size: 10px; } }
+
+/* iPad: the footer on one line, closer together, so that the company name is not cut off. */
+@media (min-width: 761px) and (max-width: 1200px) {
+    .app-contact-footer { padding: 0 14px; }
+    .app-footer-details a, .app-footer-details span { gap: 7px; padding-right: 13px; }
+    .app-footer-details > * + *::before { margin-right: 6px; }
+    .app-contact-footer svg { width: 15px; }
+    .app-contact-footer > strong { padding: 0 0 0 30px; font-size: 11.5px; }
+    .app-contact-footer::after { width: 29%; }
+}

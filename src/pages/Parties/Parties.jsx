@@ -352,7 +352,7 @@ export default function Parties() {
                     </EmptyState>
                 ) : (
                     <div ref={tableBoxRef} className="table-wrap">
-                        <table className="table stack">
+                        <table className="table stack party-cards">
                             <FilterHead
                                 columns={tableColumns}
                                 replacer={replacer}
@@ -373,18 +373,18 @@ export default function Parties() {
                                     return (
                                     <tr key={p.id} className="link-row" onClick={() => navigate(href)}>
                                         <td data-label="S.No" className="muted">{p.sno}</td>
-                                        <td data-label="Client Name">{p.partyName || <span className="muted">-</span>}</td>
+                                        <td data-label="Client Name" data-empty={!p.partyName || undefined}>{p.partyName || <span className="muted">-</span>}</td>
                                         <td data-label="Company">
                                             <div style={{ textAlign: 'left' }}>
                                                 <Link to={href} className="cell-main" onClick={(e) => e.stopPropagation()}>{p.companyName}</Link>
                                             </div>
                                         </td>
-                                        <td data-label="Mobile">{p.primaryMobile}</td>
-                                        <td data-label="Email" style={{ overflowWrap: 'anywhere' }}>{p.email ? <ContactLinks value={p.email} kind="mail" /> : <span className="muted">-</span>}</td>
+                                        <td data-label="Mobile" data-empty={!p.primaryMobile || undefined}>{p.primaryMobile ? <span onClick={(e) => e.stopPropagation()}><ContactLinks value={p.primaryMobile} /></span> : null}</td>
+                                        <td data-label="Email" data-empty={!p.email || undefined} style={{ overflowWrap: 'anywhere' }}>{p.email ? <ContactLinks value={p.email} kind="mail" /> : <span className="muted">-</span>}</td>
                                         <td data-label="Salesperson">{p.salespersonName || <span className="muted">Unassigned</span>}</td>
-                                        <td data-label="City">{p.city || '-'}</td>
+                                        <td data-label="City" data-empty={!p.city || undefined}>{p.city || '-'}</td>
                                         <td data-label="Status"><Badge>{p.partyStatus}</Badge></td>
-                                        <td data-label="Machines" className="num" title={p.machines.map((m) => m.name).join(', ')}>{p.machines.length}</td>
+                                        <td data-label="Machines" data-empty={!p.machines.length || undefined} className="num" title={p.machines.map((m) => m.name).join(', ')}>{p.machines.length}</td>
                                         <td data-label="Type">{p.kind === 'client' ? <Badge tone="info" plain>{SALESPERSON_CLIENT}</Badge> : <span className="muted">Party</span>}</td>
                                         <td className="actions" onClick={(e) => e.stopPropagation()}>
                                             {p.kind === 'client' ? (

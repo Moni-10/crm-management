@@ -585,6 +585,7 @@ export default function ImportedData({ api, title, fileBase, ownFile = '' }) {
                                         <td
                                             key={`${item.id}-${field}`}
                                             data-label={columnLabel(field)}
+                                            data-empty={!textOf(item.data, field).trim() || undefined}
                                             onMouseDown={(e) => { if (e.shiftKey && isAdmin(user)) e.preventDefault(); }}
                                             onClick={(e) => clickCell(e, index, colIndex)}
                                             style={{ overflowWrap: 'anywhere', cursor: isAdmin(user) ? 'cell' : undefined, ...(picked ? { background: 'var(--primary-soft)', boxShadow: 'inset 0 0 0 2px var(--primary)' } : {}) }}

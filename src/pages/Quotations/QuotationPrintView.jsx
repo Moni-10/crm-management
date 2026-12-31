@@ -12,6 +12,7 @@ import { attachRich } from '../../components/quotation/richEditing';
 import { isFree, toFree, withBody } from '../../components/quotation/freeSheet';
 import { rowsToText } from '../../components/quotation/richText';
 import RichToolbar from '../../components/quotation/RichToolbar';
+import SheetZoom from '../../components/quotation/SheetZoom';
 import { Modal, PageHeader, useConfirm } from '../../components/ui';
 import { addFormatTexts, companyChange, QUOTATION_FORMATS } from '../../config/quotationFormats';
 import FormatSelect from './FormatSelect';
@@ -74,7 +75,9 @@ export default function QuotationPrintView({ data: initial, companies = [], onSa
     const [showAdjust, setShowAdjust] = useState(false);
     const [showHint, setShowHint] = useState(() => { try { return !sessionStorage.getItem(HINT_CLOSED); } catch { return true; } });
     const [view, setView] = useState('sheet'); // 'sheet' = like the paper, 'print' = only what will print
-    const [scale, setScale] = useState(1);
+    const [fit, setFit] = useState(1);
+    const [big, setBig] = useState(false);
+    const scale = big ? Math.max(fit, 0.95) : fit;
     const [pages, setPages] = useState(1); // a detailed quotation can need several sheets
     const height = PAGE_H * pages + PAGE_GAP * (pages - 1);
 
@@ -87,7 +90,7 @@ export default function QuotationPrintView({ data: initial, companies = [], onSa
     useEffect(() => {
         const box = boxRef.current;
         if (!box) return undefined;
-        const update = () => setScale(Math.min(1, (box.clientWidth - 34) / PAGE_W));
+        const update = () => setFit(Math.min(1, (box.clientWidth - 34) / PAGE_W));
         update();
         const observer = new ResizeObserver(update);
         observer.observe(box);
@@ -337,8 +340,9 @@ export default function QuotationPrintView({ data: initial, companies = [], onSa
                 {onSaveFormat && <button type="button" className="btn btn-sm" onClick={() => onSaveFormat(commit())} title="Keep this sheet in All formats, to use it again"><BookmarkPlus /> Save as format</button>}
             </div>
 
-            <div className="sheet-box" ref={boxRef}>
-                <div style={{ height: height * scale, width: PAGE_W * scale }}>
+            {fit < 0.9 && <SheetZoom big={big} onChange={setBig} />}
+            <div className={`sheet-box ${big ? 'is-big' : ''}`} ref={boxRef}>
+                <div style={{ flex: 'none', height: height * scale, width: PAGE_W * scale }}>
                     <iframe
                         ref={frameRef}
                         title="Quotation sheet"
