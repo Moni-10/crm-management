@@ -12,6 +12,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "seed": "node server/db/seed.js",
+    "backup": "node scripts/backup.js",
     "setup": "node scripts/setup.js",
     "set-password": "node scripts/set-password.js",
     "db:import": "node server/db/import-dump.js"

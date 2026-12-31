@@ -26,7 +26,7 @@
 .visiting-card-body header p{margin:3px 0 0;color:var(--text-3);font-size:12px}
 .visiting-card-lines{display:flex;flex-direction:column;gap:7px;margin:0;padding:0;list-style:none;font-size:13px}
 .visiting-card-lines li{display:flex;align-items:flex-start;gap:8px;overflow-wrap:anywhere}
-.visiting-card-lines svg{flex:none;width:15px;margin-top:2px;color:var(--primary)}
+.visiting-card-lines svg{flex:none;width:15px;height:15px;margin-top:3px;color:var(--primary)}
 .visiting-card-lines a{color:var(--text)}
 .visiting-card-wa{margin-left:auto}
 .visiting-card-wa svg{color:#16a34a}
@@ -82,3 +82,66 @@ button.visiting-card-thumb{width:100%;padding:0;border:0;border-bottom:1px solid
 .visiting-card-lines li{gap:8px}
 .visiting-card-noicon{flex:none;width:15px}
 .visiting-card-lines svg.visiting-card-icon-text{color:var(--text-3)}
+
+/* Fill form: photo choices, "+ Add More" rows and uploaded files */
+.card-photo-choices{height:100%;display:flex;flex-wrap:wrap;align-content:center;align-items:center;justify-content:center;gap:8px;padding:38px 12px 12px}
+.card-photos.compact .card-photo{aspect-ratio:auto;height:190px}
+.card-form-title{margin:0 0 10px;font-size:13px;color:var(--text-2)}
+.card-many-row{display:flex;align-items:center;gap:8px}
+.card-many-row>.input,.card-many-row>.textarea{flex:1;min-width:0}
+.card-edit-wide{grid-column:2/4;min-width:0}
+.card-edit-add{display:flex;flex-wrap:wrap;gap:8px}
+.card-files{display:flex;flex-wrap:wrap;gap:6px}
+.card-file{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 10px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2);color:var(--text);font-size:12px}
+.card-file>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card-file svg{flex:none;width:15px;height:15px}
+.card-file>button{display:grid;padding:0;border:0;background:none;color:var(--text-3);cursor:pointer}
+@media(max-width:650px){.card-edit-wide{grid-column:1/-1}}
+
+/* Upload Card / Fill Form buttons: a click opens that panel below them */
+.card-add-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:18px}
+.card-add-buttons button{display:flex;align-items:center;justify-content:center;gap:10px;padding:15px 18px;border:0;border-radius:12px;background:#003a78;color:#fff;font:inherit;font-size:16px;font-weight:800;cursor:pointer}
+.card-add-buttons button:hover{background:#004c9c}
+.card-add-buttons button.active{box-shadow:inset 0 -4px 0 #c1121f}
+.card-add-buttons button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.card-add-buttons svg{flex:none;width:20px;height:20px}
+.card-add-buttons .chevron{transition:transform .2s}
+.card-add-buttons .active .chevron{transform:rotate(180deg)}
+.card-scan-panel{scroll-margin-top:80px}
+@media(max-width:650px){.card-add-buttons{gap:8px}.card-add-buttons button{padding:13px 8px;font-size:14px}}
+.card-add-more{flex:none;white-space:nowrap}
+.card-address{display:flex;flex-direction:column;gap:10px;min-width:0}
+.card-address-parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
+.card-edit-row:has(.card-address){align-items:start}
+@media(max-width:650px){.card-address-parts{grid-template-columns:1fr}}
+.card-drop{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:12px;border:2px dashed var(--border);border-radius:12px;font-size:13px}
+.card-drop.over{border-color:var(--primary);background:var(--primary-soft)}
+
+/* Details in the layout of the printed card */
+/* The card cut out of its photo and straightened, above the text read from it */
+.straight-card{display:block;width:100%;padding:0;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--surface-2);cursor:zoom-in}
+.straight-card,.visiting-card-photo{aspect-ratio:1.7}
+.straight-card img{display:block;width:100%;height:100%;object-fit:contain}
+.straight-card-wait{display:block}
+.visiting-card-value.strong{font-weight:700}
+/* Saved cards: each one a row: front photo, its details, back photo, its details */
+.visiting-card-list{display:flex;flex-direction:column;gap:16px}
+.visiting-card-row{display:flex;flex-wrap:wrap;align-items:flex-start;gap:16px 24px}
+.visiting-card-side{display:flex;align-items:flex-start;gap:14px;flex:1 1 440px;min-width:0}
+.visiting-card-side>.straight-card,.visiting-card-side>.visiting-card-photo{flex:0 0 46%;width:46%;max-width:320px}
+.visiting-card-side>.visiting-card-lines{flex:1;min-width:0}
+@media(max-width:650px){.visiting-card-side{flex-direction:column;flex-basis:100%}.visiting-card-side>.straight-card,.visiting-card-side>.visiting-card-photo{flex:none;width:100%;max-width:none}}
+.card-side-done{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:150px;padding:18px;border:1px solid var(--border);border-radius:14px;background:var(--surface-2);text-align:center}
+.card-side-done p{display:flex;align-items:center;gap:8px;margin:0}
+.card-side-done svg{width:18px;color:#16a34a}
+.card-side-done .btn svg{width:14px;color:inherit}
+/* A saved card opened large */
+.card-photo-modal{display:flex;flex-direction:column;gap:14px}
+.card-photo-modal-tabs{display:flex;flex-wrap:wrap;gap:8px}
+.card-photo-modal>img{display:block;width:100%;max-height:68vh;object-fit:contain;border-radius:12px;background:var(--surface-2)}
+.card-photo-modal>.straight-card-wait{aspect-ratio:1.7}
+.card-photo-modal>iframe{width:100%;height:68vh;border:1px solid var(--border);border-radius:12px}
+.card-list-title{scroll-margin-top:150px;display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:16px}
+.card-list-title span{padding:1px 9px;border-radius:99px;background:var(--surface-2);border:1px solid var(--border);color:var(--text-2);font-size:12px;font-weight:600}
+
+.card-add-close { display: flex; width: fit-content; margin: 0 0 10px auto; }

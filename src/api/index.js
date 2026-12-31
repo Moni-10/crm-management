@@ -15,15 +15,28 @@ export const salespersonsApi = createResourceApi('salespersons');
 export const partiesApi = createResourceApi('parties');
 export const machinesApi = createResourceApi('machines');
 export const quotationsApi = createResourceApi('quotations');
+// Formats and price lists: list(search) leaves out the long text (`body`); get(id) has it.
+const listApi = (name) => ({ ...createResourceApi(name), list: (search = '') => http.get(`/${name}${search ? `?q=${encodeURIComponent(search)}` : ''}`) });
+export const quotationLibraryApi = listApi('quotation-library');
+export const priceListsApi = listApi('price-lists');
 export const eventsApi = createResourceApi('events');
-export const enquiriesApi = createResourceApi('enquiries');
+export const enquiriesApi = {
+    ...createResourceApi('enquiries'),
+    files: (id) => http.get(`/enquiries/${encodeURIComponent(id)}/files`), // { sirImages, priceImages }
+    saveFiles: (id, files) => http.put(`/enquiries/${encodeURIComponent(id)}/files`, files)
+};
 export const visitsApi = createResourceApi('visits');
 export const websitesApi = createResourceApi('websites');
 // Visiting cards; scan() reads the details from the card photos (data URLs) -> { name, company, phones, ... }
 export const ourWebsitesApi = createResourceApi('our-websites');
 export const cardsApi = {
     ...createResourceApi('cards'),
-    scan: (images) => http.post('/cards/scan', images)
+    count: () => http.get('/cards/count'), // -> { total }
+    scan: (images) => http.post('/cards/scan', images),
+    // Price lists / quotations of a card: { kind: 'price'|'quotation', name, data: base64 }; getFile -> { name, data: data URL }
+    addFile: (id, file) => http.post(`/cards/${encodeURIComponent(id)}/files`, file),
+    getFile: (id, fileId) => http.get(`/cards/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}`),
+    removeFile: (id, fileId) => http.delete(`/cards/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}`)
 };
 // Calling Data can hold very large sheets: search/filter/paging run on the server.
 export const callsApi = {
@@ -93,19 +106,27 @@ export const backupApi = {
     import: (data) => http.post('/backup/import', data)
 };
 
-export const importedDataApi = {
+// Old and New Party Data: the same calls on their own data.
+const importDataApi = (base) => ({
     query: (params) => {
         const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null));
-        return http.get(`/import-data?${qs}`);
+        return http.get(`${base}?${qs}`);
     },
     // Unique values of one column for the Excel-style filter. -> { values: [{ value, count }], truncated }
     distinct: (params) => {
         const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null));
-        return http.get(`/import-data/distinct?${qs}`);
+        return http.get(`${base}/distinct?${qs}`);
     },
     // options: { offset } for part of a big sheet, { append: true } to add rows to an existing sheet
-    import: (sheetName, rows, options = {}) => http.post('/import-data/import', { sheetName, rows, ...options }),
-    deleteSheet: (sheetName) => http.delete(`/import-data/sheet/${encodeURIComponent(sheetName)}`),
+    import: (sheetName, rows, options = {}) => http.post(`${base}/import`, { sheetName, rows, ...options }),
+    updateRow: (id, data) => http.put(`${base}/row/${encodeURIComponent(id)}`, { data }),
+    rowFiles: (id) => http.get(`${base}/row/${encodeURIComponent(id)}/files`),
+    saveRowFiles: (id, files) => http.put(`${base}/row/${encodeURIComponent(id)}/files`, files),
+    deleteRow: (id) => http.delete(`${base}/row/${encodeURIComponent(id)}`),
+    deleteSheet: (sheetName) => http.delete(`${base}/sheet/${encodeURIComponent(sheetName)}`),
     // Change one column in many rows: { column, mode: 'set'|'replace', find, value, ids? | q/sheetName/filters, dryRun }
-    bulkUpdate: (body) => http.post('/import-data/bulk-update', body)
-};
+    bulkUpdate: (body) => http.post(`${base}/bulk-update`, body)
+});
+
+export const importedDataApi = importDataApi('/import-data');
+export const newPartyDataApi = importDataApi('/new-party-data');

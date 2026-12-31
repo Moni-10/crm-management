@@ -5,7 +5,7 @@ import { cardsApi } from '../../api';
 import { joinList, splitList, whatsappUrl } from '../../utils/helpers';
 import { readCardFree } from '../../utils/cardReader';
 import { parseVcf } from '../../utils/spreadsheet';
-import { readPdf, shrinkImage } from '../../pages/VisitingCards/VisitingCards';
+import { readPdf, shrinkImage } from '../../utils/cardFiles';
 
 // Shared by every "add" form that takes a person's contact details (clients, parties, calls,
 // visits, enquiries): several numbers / emails per field, and filling the form from a visiting card.

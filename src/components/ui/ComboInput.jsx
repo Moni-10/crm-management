@@ -5,7 +5,8 @@ const MAX_H = 240;
 
 /**
  * Text box with its own suggestion list, opened right under the box and scrollable
- * (the browser's datalist pops up beside the field instead). Typing anything is still allowed.
+ * (the browser's datalist pops up beside the field instead). Typing anything is still allowed:
+ * text that is not in the list gets its own "Add" row, which only confirms it.
  *   value, onChange(text), options: ['Pooja', …]
  */
 export default function ComboInput({ id, value, onChange, options, placeholder = 'Choose or type', maxLength, className = 'input' }) {
@@ -21,8 +22,14 @@ export default function ComboInput({ id, value, onChange, options, placeholder =
     const items = useMemo(() => {
         const q = String(value || '').trim().toLowerCase();
         const all = [...new Set(options.filter(Boolean))];
-        return typed && q ? all.filter((o) => o.toLowerCase().includes(q)) : all;
+        if (!typed || !q) return all;
+        const matches = all.filter((o) => o.toLowerCase().includes(q));
+        const starts = (o) => o.toLowerCase().startsWith(q);
+        return [...matches.filter(starts), ...matches.filter((o) => !starts(o))];
     }, [options, value, typed]);
+
+    const text = String(value || '').trim();
+    const custom = typed && text && !options.some((o) => o && o.toLowerCase() === text.toLowerCase()) ? text : '';
 
     const place = () => {
         const r = inputRef.current?.getBoundingClientRect();
@@ -48,9 +55,14 @@ export default function ComboInput({ id, value, onChange, options, placeholder =
         if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setActive((a) => Math.min(items.length - 1, a + 1)); }
         else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
         else if (e.key === 'Enter' && open && active >= 0 && items[active]) { e.preventDefault(); choose(items[active]); }
+        else if (e.key === 'Enter' && open && custom) { e.preventDefault(); choose(custom); }
         else if (e.key === 'Escape' || e.key === 'Tab') setOpen(false);
     };
     useEffect(() => { listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' }); }, [active]);
+
+    // Just opened: bring the current choice into view.
+    const shown = open && Boolean(pos);
+    useEffect(() => { if (shown) listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [shown]);
 
     return (
         <div style={{ position: 'relative' }}>
@@ -66,7 +78,7 @@ export default function ComboInput({ id, value, onChange, options, placeholder =
                 style={{ position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)', display: 'grid', placeItems: 'center', width: 26, height: 26, border: 0, background: 'transparent', color: 'var(--text-3)', cursor: 'pointer' }}>
                 <ChevronDown size={16} />
             </button>
-            {open && pos && items.length > 0 && (
+            {open && pos && (items.length > 0 || custom) && (
                 <ul ref={listRef} id={listId} role="listbox" className="combo-list" style={{ position: 'fixed', zIndex: 2000, left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom, maxHeight: pos.maxHeight }}>
                     {items.map((option, i) => (
                         <li key={option} role="option" aria-selected={option === value} data-active={i === active}
@@ -75,6 +87,11 @@ export default function ComboInput({ id, value, onChange, options, placeholder =
                             {option}
                         </li>
                     ))}
+                    {custom && (
+                        <li role="option" aria-selected="false" className="combo-item" style={{ fontWeight: 600 }} onMouseDown={(e) => { e.preventDefault(); choose(custom); }} onMouseEnter={() => setActive(-1)}>
+                            + Add "{custom}"
+                        </li>
+                    )}
                 </ul>
             )}
         </div>

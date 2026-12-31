@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Download, Edit2, Plus, Printer, Share2, Trash2, X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
+import { useLinkedSearch } from '../../hooks/useLinkedSearch';
+import { activeSalespersons } from '../../utils/salespersons';
 import { callsApi, salespersonsApi } from '../../api';
 import { MultiInput, VisitList, VisitingCardUpload, isEmail, mergeList, toIsoDate, toList } from '../../components/contact/ContactInputs';
 import { joinList, showToast as toast, splitList } from '../../utils/helpers';
@@ -209,7 +211,7 @@ export default function CallingDetails() {
     // Suggestions for "Handled By", so calls use the same spelling as the Salespersons list.
     useEffect(() => {
         salespersonsApi.list()
-            .then((list) => setSalespersonNames(list.map((s) => s.fullName).filter(Boolean)))
+            .then((list) => setSalespersonNames(activeSalespersons(list).map((s) => s.fullName).filter(Boolean)))
             .catch(() => { /* suggestions are optional */ });
     }, []);
 
@@ -217,6 +219,7 @@ export default function CallingDetails() {
     const [filterCity, setFilterCity] = useState('');
     const [filterType, setFilterType] = useState('');
     const [page, setPage] = useState(1);
+    useLinkedSearch((text) => { setSearchText(text); setPage(1); });
     const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
     const search = useDebounced(searchText.trim());
     const requestId = useRef(0);

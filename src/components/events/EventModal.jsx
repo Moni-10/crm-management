@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { eventsApi } from '../../api';
+import { activeSalespersons } from '../../utils/salespersons';
 import { Field, Modal, SearchSelect } from '../ui';
 import { showToast, todayIso } from '../../utils/helpers';
 
@@ -85,7 +86,7 @@ export default function EventModal({ event, defaults = {}, parties, salespersons
                 </Field>
                 <Field label="Salesperson" htmlFor="ev-sp">
                     <SearchSelect id="ev-sp" value={form.salespersonId} onChange={(v) => setForm((f) => ({ ...f, salespersonId: v }))} emptyLabel="None" searchPlaceholder="Search salespersons..."
-                        options={salespersons.map((s) => ({ value: s.id, label: s.fullName, sub: s.mobile }))} />
+                        options={activeSalespersons(salespersons, form.salespersonId).map((s) => ({ value: s.id, label: s.fullName, sub: s.mobile }))} />
                 </Field>
                 <Field label="Notes" className="span-2" htmlFor="ev-notes"><textarea id="ev-notes" className="textarea" value={form.notes} onChange={set('notes')} /></Field>
             </div>

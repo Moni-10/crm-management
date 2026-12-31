@@ -40,7 +40,7 @@
 .dash-btn-light:hover { background: #eef2fb; color: #0c1424; }
 .dash-btn-ghost { background: rgba(255, 255, 255, 0.08); color: #fff; border-color: rgba(255, 255, 255, 0.22); }
 .dash-btn-ghost:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
-.dash-hero-figures { display: grid; grid-template-columns: repeat(3, minmax(120px, 1fr)); gap: 12px; }
+.dash-hero-figures { display: grid; grid-template-columns: repeat(2, minmax(170px, 1fr)); gap: 12px; }
 .dash-fig {
     display: flex; flex-direction: column; gap: 2px; padding: 16px 18px; border-radius: 16px; text-decoration: none;
     background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.12);
@@ -49,6 +49,16 @@
 .dash-fig:hover { transform: translateY(-3px); background: rgba(255, 255, 255, 0.12); }
 .dash-fig b { font-family: var(--font-display); font-size: 28px; color: #fff; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .dash-fig span { font-size: 13px; color: #a9b6d0; }
+
+/* Highlighted figures: quotations, visiting cards, parties */
+.dash-fig.hot { position: relative; border-color: rgba(255, 255, 255, 0.35); background: var(--hot); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3); }
+.dash-fig.hot:hover { background: var(--hot); filter: brightness(1.1); }
+.dash-fig.hot span { color: #fff; font-weight: 600; }
+.dash-fig.hot svg { position: absolute; top: 14px; right: 14px; width: 20px; height: 20px; color: #fff; opacity: 0.85; }
+.hot-quote { --hot: linear-gradient(135deg, #b45309, #92400e); }
+.hot-price { --hot: linear-gradient(135deg, #15803d, #166534); }
+.hot-card { --hot: linear-gradient(135deg, #0369a1, #075985); }
+.hot-party { --hot: linear-gradient(135deg, #be185d, #9d174d); }
 
 /* KPI tiles */
 .kpi-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; margin-bottom: 22px; }
@@ -173,7 +183,7 @@
 @media (max-width: 1280px) { .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 900px) {
     .dash-hero { padding: 24px 20px; }
-    .dash-hero-figures { grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
+    .dash-hero-figures { grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
     .dash-hero-gear.g1 { right: -60px; }
     .dash-hero-gear.g2 { display: none; }
 }
@@ -181,6 +191,7 @@
     .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     .kpi-value { font-size: 24px; }
     .dash-hero-figures { grid-template-columns: 1fr; }
+    .dash-fig.hot svg { display: none; }
     .dash-fig { flex-direction: row; align-items: baseline; justify-content: space-between; }
 }
 @media (prefers-reduced-motion: reduce) { .dash-hero-gear { animation: none; } }

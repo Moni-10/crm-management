@@ -6,7 +6,7 @@ import { escapeHtml, quotationTotals } from './sheetText';
 //   data-m - the field may have several lines (Enter starts a new one)
 
 export function editable(key, html, { line, multi = false, cls = '', hint = '' } = {}) {
-    const tag = cls === 'pair' ? 'div' : 'span';
+    const tag = cls ? 'div' : 'span';
     return `<${tag} class="ed ${cls}" contenteditable="plaintext-only" spellcheck="false" data-k="${key}"${line === undefined ? '' : ` data-l="${line}"`}${multi ? ' data-m' : ''}${hint ? ` data-hint="${escapeHtml(hint)}"` : ''}>${html}</${tag}>`;
 }
 // Same signature, for a sheet that cannot be edited.
@@ -14,7 +14,8 @@ export const readOnly = (key, html, { cls = '' } = {}) => (cls ? `<div class="${
 
 export const EDIT_STYLES = `
 @media screen {
-    .ed { cursor: text; border-radius: 2px; background: #fff8d6; }
+    .ed { cursor: text; border-radius: 2px; background: rgba(255, 224, 80, 0.24); }
+    .ed.box { min-height: 100%; }
     .ed:hover { background: #ffec99; }
     .ed:focus { background: #fff9db; outline: 2px solid #f0b429; }
     .ed:empty::before { content: attr(data-hint); color: #b0851a; font-weight: 400; font-style: italic; }
@@ -31,6 +32,7 @@ function nodeText(node) {
     return text;
 }
 const readField = (element) => {
+    if (element.dataset.k === 'customer') return element.innerText.replace(/\u200b/g, '').split('\n').map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
     const text = nodeText(element).replace(/\u200b/g, '').replace(/\u00a0/g, ' ');
     return 'm' in element.dataset ? text.split('\n').map((line) => line.trim()).join('\n').trim() : text.replace(/\s+/g, ' ').trim();
 };
@@ -46,8 +48,29 @@ function setPath(target, [key, ...rest], value) {
 }
 const getPath = (target, path) => path.reduce((value, key) => value?.[key], target);
 
+// The customer box is one text on the sheet: "M/s. company", "Kind Attn: person", the address and "Mob: number".
+// Pasted text without those words: the first line is the company, a line with only a number is the mobile.
+function customerFrom(text, data) {
+    const known = String(data.address || '').split(/\r?\n/).map((line) => line.replace(/\s+/g, ' ').trim());
+    const found = { companyName: '', partyName: '', address: [], mobile: [] };
+    const lines = text.split('\n').filter(Boolean);
+    const named = lines.some((line) => /^m\/s\b/i.test(line));
+    lines.forEach((line, index) => {
+        const [, person] = /^(?:kind\s+)?attn\b[\s.:-]*(.*)$/i.exec(line) || [];
+        const [, mobile] = /^mob(?:ile)?\b(?:\s*no\b)?[\s.:-]*(.*)$/i.exec(line) || /^(\+?\d[\d\s,/+-]{8,})$/.exec(line) || [];
+        if (known.includes(line)) found.address.push(line);
+        else if (/^m\/s\b/i.test(line) && !found.companyName) found.companyName = line.replace(/^m\/s\b[\s.]*/i, '');
+        else if (person !== undefined && !found.partyName) found.partyName = person;
+        else if (mobile !== undefined) found.mobile.push(mobile);
+        else if (index === 0 && !named) found.companyName = line;
+        else found.address.push(line);
+    });
+    return { ...found, address: found.address.join('\n'), mobile: found.mobile.filter(Boolean).join(', ') };
+}
+
 function applyEdit(data, { key, line, text }) {
     const path = key.split('.');
+    if (key === 'customer') return { ...data, ...customerFrom(text, data) };
     if (key === 'quotationDate') {
         const match = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(text);
         if (!match) return data;
@@ -56,7 +79,6 @@ function applyEdit(data, { key, line, text }) {
         return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(iso) ? { ...data, quotationDate: iso } : data;
     }
     if (key === 'quotationNumber' && !text) return data;
-    if (key === 'companyName' && !text) return data;
     if (NUMERIC.test(key)) {
         const value = toNumber(text);
         if (!Number.isFinite(value)) return data;
@@ -115,7 +137,7 @@ export function attachEditing(doc, onLeave) {
         insert('m' in field.dataset ? text.trim() : text.replace(/\s+/g, ' ').trim());
     });
     doc.addEventListener('focusout', () => setTimeout(() => {
-        if (doc.hasFocus() && doc.activeElement?.closest('[data-k]')) return; // went on to another text
+        if (doc.hasFocus() && doc.activeElement?.closest('[data-k], [data-rich]')) return; // went on to another text
         onLeave();
     }, 0));
 

@@ -1,19 +1,29 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useFitToScreen } from '../../hooks/useFitToScreen';
 import DownloadMenu from '../../components/bulk/DownloadMenu';
 import ImportButtons from '../../components/bulk/ImportButtons';
 import { readSpreadsheet, rowsToObjects } from '../../utils/spreadsheet';
 import { WORD_ACCEPT, isWordFile } from '../../utils/wordFile';
-import { CalendarDays, ChevronLeft, ChevronRight, Printer, Search, Share2, Trash2, X, Edit2, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Eye, Pencil, Plus, Printer, Replace, Search, Share2, Trash2, X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
-import { importedDataApi } from '../../api';
+import { useFitToScreen } from '../../hooks/useFitToScreen';
+import { useLinkedSearch } from '../../hooks/useLinkedSearch';
 import { useAuth } from '../../context/AuthContext';
 import { isAdmin } from '../../utils/roleCheck';
 import { printTableReport } from '../../utils/printHtml';
 import { isFilterActive } from '../../components/filters/columnFilters';
 import { FilterChips, FilterHead } from '../../components/filters/FilterHead';
 import { useColumnFilters } from '../../components/filters/useColumnFilters';
-import { cellValue, columnLabel, visibleColumns } from './columns';
+import ExportButton from '../../components/bulk/ExportButton';
+import RecordView from '../../components/record/RecordView';
+import RecordShareMenu from '../../components/record/RecordShareMenu';
+import { ContactLinks } from '../../components/contact/ContactInputs';
+import { PageHeader, useConfirm } from '../../components/ui';
+import { showToast, todayIso } from '../../utils/helpers';
+import { csvBlob } from '../../utils/spreadsheet';
+import { cellValue, columnLabel, FORM_COLUMNS, LIST_COLUMNS, PARTY_COLUMNS, visibleColumns } from './columns';
+import { FILES, detailsOf, nameOf, recordOf, rowOf, textOf } from './partyRow';
+import ClientForm from '../Salespersons/ClientForm';
+import { salespersonsApi } from '../../api';
 import BulkEditModal from './BulkEditModal';
 
 // Only the parts of the filters the server needs, so unchanged/empty filters don't refetch.
@@ -27,57 +37,48 @@ const SearchInput = memo(({ searchText, onSearchChange }) => {
     const inputRef = useRef(null);
 
     return (
-        <div style={{ position: 'relative' }}>
-            <Search size={16} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-3)' }} />
+        <div className="search-field grow">
+            <Search aria-hidden="true" />
             <input
                 ref={inputRef}
                 type="search"
                 className="input"
-                placeholder="Search in all data..."
+                placeholder="Search by name, mobile, city, machine or salesperson"
                 value={searchText}
                 onChange={(e) => onSearchChange(e.target.value)}
                 aria-label="Search data"
-                style={{ paddingLeft: 38 }}
                 autoComplete="off"
             />
         </div>
     );
 });
 
-// The date column also holds notes ("visited 22-6-26"), so it stays a text box with a calendar button.
-// A picked date replaces the date at the end of the text, or is added after the text.
-function DateTextInput({ value, onChange, placeholder }) {
-    const pickerRef = useRef(null);
-    const pick = (e) => {
-        if (!e.target.value) return;
-        const date = e.target.value.split('-').reverse().join('-');
-        const note = String(value).replace(/\d{1,2}[-/.]\d{1,2}([-/.]\d{2,4})?\s*$/, '').trim();
-        onChange(note ? `${note} ${date}` : date);
-        e.target.value = '';
-    };
-    return (
-        <div style={{ position: 'relative', display: 'flex', gap: 8 }}>
-            <input type="text" className="input" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
-            <button type="button" className="btn" onClick={() => pickerRef.current.showPicker()} title="Choose a date" aria-label="Choose a date" style={{ flexShrink: 0 }}>
-                <CalendarDays size={18} />
-            </button>
-            <input ref={pickerRef} type="date" onChange={pick} tabIndex={-1} aria-hidden="true" style={{ position: 'absolute', right: 0, bottom: 0, width: 40, height: 1, opacity: 0, pointerEvents: 'none' }} />
-        </div>
-    );
-}
-
-const PRINT_CHUNK = 5000; // rows per request while loading everything for print
-const PAGE_SIZES = [25, 50, 100];
+const PRINT_CHUNK = 5000; // rows per request while loading everything for print and export
+const EXPORT_MAX = 60000; // more rows than this make the browser hang
+const TOP_SALESPERSONS = 8;
+const MIN_WIDTHS = { 'Client Name': 160, Company: 180, 'CONTACT ': 130, 'EMAIL ID ': 190, COMING: 140, LOCATION: 120, machine: 170, date: 120 };
+const PAGE_SIZES = [20, 50, 100];
 const IMPORT_CHUNK = 2000;
 
-const formatDate = (value) => {
-    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value || '');
-    return m ? `${m[3]}-${m[2]}-${m[1]}` : value || '—';
-};
+// One cell, shown as on All Parties: the names open the details, an email starts a mail.
+function Cell({ item, field, onOpen }) {
+    const text = textOf(item.data, field).trim();
+    if (!text) return <span className="muted">-</span>;
+    if (field === 'Company' || field === 'Client Name') {
+        return <button type="button" className="cell-link" onClick={(e) => { e.stopPropagation(); onOpen(); }}>{text}</button>;
+    }
+    if (field === 'EMAIL ID ') return <span onClick={(e) => e.stopPropagation()}><ContactLinks value={text} kind="mail" /></span>;
+    return text;
+}
 
-export default function ImportedData() {
+// Old Party Data and New Party Data are this page with their own `api` (see App.jsx).
+// `ownFile`: rows from Add New go to this file, also when nothing has been imported yet.
+export default function ImportedData({ api, title, fileBase, ownFile = '' }) {
     const tableBoxRef = useFitToScreen(); // the table ends just above the screen bottom, so its scrollbar shows
     const { user } = useAuth();
+    const confirm = useConfirm();
+    const [viewing, setViewing] = useState(null); // row whose details are open (read-only)
+    const [topNames, setTopNames] = useState([]); // [{ value, count }] for the quick buttons
     const [result, setResult] = useState({ items: [], total: 0, sheets: [], sheetCounts: {}, columns: [] });
     const [loading, setLoading] = useState(true);
     const [notice, setNotice] = useState(null);
@@ -85,14 +86,14 @@ export default function ImportedData() {
     const [searchText, setSearchText] = useState(() => searchParams.get('q') || '');
     const [filterSheet, setFilterSheet] = useState('');
     const [page, setPage] = useState(1);
+    useLinkedSearch((text) => { setSearchText(text); setPage(1); });
     const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
     const [showImport, setShowImport] = useState(null); // 'excel' or 'word' while the import is open
-    const [showAddModal, setShowAddModal] = useState(false);
-    const [editingId, setEditingId] = useState(null);
-    const [formData, setFormData] = useState({});
-    const [formFields, setFormFields] = useState([]);
-    const [formSheet, setFormSheet] = useState(''); // file a new row is added to
-    const [formError, setFormError] = useState('');
+    const [formItem, setFormItem] = useState(null); // {} = Add New, a record = that row; null = closed
+    const closeForm = useCallback(() => setFormItem(null), []);
+    const [salespersons, setSalespersons] = useState([]);
+    useEffect(() => { salespersonsApi.list().then(setSalespersons).catch(() => { /* the list stays empty */ }); }, []);
+    const [sheetSizes, setSheetSizes] = useState({}); // rows in every file, without a search
     const columnFilter = useColumnFilters(() => setPage(1));
     const [reloadKey, setReloadKey] = useState(0);
     const [loadedOnce, setLoadedOnce] = useState(false);
@@ -108,7 +109,9 @@ export default function ImportedData() {
     const pageCount = Math.max(1, Math.ceil(result.total / pageSize));
     const filtersParam = serializeFilters(columnFilter.filters);
     const isSearching = columnFilter.activeCount > 0 || searchText.trim() !== '';
-    const columns = visibleColumns(result.columns, result.items, (c) => isFilterActive(columnFilter.filters[c]));
+    // The columns of All Parties first, then whatever else the sheets have.
+    const allColumns = [...LIST_COLUMNS, ...(result.total || isSearching ? result.columns : FORM_COLUMNS).filter((c) => !LIST_COLUMNS.includes(c))];
+    const columns = visibleColumns(allColumns, result.items, (c) => isFilterActive(columnFilter.filters[c]));
     // How many files the matches come from.
     const matchedSheets = filterSheet ? 1 : result.sheets.filter((s) => result.sheetCounts[s] > 0).length;
     // Base query shared by the table, print and the value lists.
@@ -175,7 +178,7 @@ export default function ImportedData() {
         if (pickedCells.size === 0) return;
         setSavingCells(true);
         try {
-            const res = await importedDataApi.bulkUpdate({ cells: [...pickedCells.values()], mode: 'set', value: cellValueInput });
+            const res = await api.bulkUpdate({ cells: [...pickedCells.values()], mode: 'set', value: cellValueInput });
             setNotice({ type: 'success', text: `Changed ${res.changed.toLocaleString('en-IN')} cells.` });
             clearCells();
             load();
@@ -192,7 +195,7 @@ export default function ImportedData() {
         canReplace: () => true,
         run: async (column, values, value, { dryRun = false } = {}) => {
             const others = Object.fromEntries(Object.entries(columnFilter.filters).filter(([c, f]) => c !== column && isFilterActive(f)));
-            const res = await importedDataApi.bulkUpdate({
+            const res = await api.bulkUpdate({
                 q: searchText.trim(), sheetName: filterSheet, filters: { ...others, [column]: { values } },
                 column, mode: 'set', value, dryRun
             });
@@ -218,9 +221,18 @@ export default function ImportedData() {
     }, [user]);
 
     // Unique values for a column's filter menu (other columns' filters applied).
-    const loadValues = useCallback((column, search) => importedDataApi.distinct({ ...baseQuery, column, search }), [baseQuery]);
+    const loadValues = useCallback((column, search) => api.distinct({ ...baseQuery, column, search }), [api, baseQuery]);
 
     const load = useCallback(() => setReloadKey((k) => k + 1), []);
+
+    // The salespersons with the most rows (of the chosen file).
+    useEffect(() => {
+        let stale = false;
+        api.distinct({ column: 'COMING', sheetName: filterSheet, top: TOP_SALESPERSONS })
+            .then((r) => { if (!stale) setTopNames(r.values || []); })
+            .catch(() => { /* no quick buttons */ });
+        return () => { stale = true; };
+    }, [api, filterSheet, reloadKey]);
 
     // Debounce search/filters - only query after the user stops typing
     useEffect(() => {
@@ -228,9 +240,10 @@ export default function ImportedData() {
         const timer = setTimeout(async () => {
             setLoading(true);
             try {
-                const data = await importedDataApi.query({ ...baseQuery, page, pageSize });
+                const data = await api.query({ ...baseQuery, page, pageSize });
                 if (cancelled) return; // a newer search is already on its way
                 setResult(data);
+                if (!baseQuery.q && !baseQuery.filters) setSheetSizes(data.sheetCounts);
             } catch (error) {
                 if (!cancelled) setNotice({ type: 'error', text: `Could not load data: ${error.message}` });
             } finally {
@@ -242,7 +255,7 @@ export default function ImportedData() {
         }, 400);
 
         return () => { cancelled = true; clearTimeout(timer); };
-    }, [baseQuery, page, pageSize, reloadKey]);
+    }, [api, baseQuery, page, pageSize, reloadKey]);
 
     const clearAllFilters = () => {
         columnFilter.clear();
@@ -282,7 +295,7 @@ export default function ImportedData() {
                         for (let offset = 0; offset < records.length; offset += IMPORT_CHUNK) {
                             setNotice({ type: 'success', text: `Importing file ${fileIdx + 1} of ${files.length}: ${file.name} (${offset.toLocaleString('en-IN')} of ${records.length.toLocaleString('en-IN')} rows). Keep this page open.` });
                             try {
-                                const result = await importedDataApi.import(uniqueSheetName, records.slice(offset, offset + IMPORT_CHUNK), { offset });
+                                const result = await api.import(uniqueSheetName, records.slice(offset, offset + IMPORT_CHUNK), { offset });
                                 totalCreated += result.created;
                             } catch (err) {
                                 errors.push(`File "${file.name}", Sheet "${sheetName}" stopped at row ${offset + 1}: ${err.message}. Import this file again.`);
@@ -316,7 +329,7 @@ export default function ImportedData() {
         if (!window.confirm(`Delete all data from "${sheetName}"?`)) return;
 
         try {
-            const result = await importedDataApi.deleteSheet(sheetName);
+            const result = await api.deleteSheet(sheetName);
             setNotice({ type: 'success', text: `Deleted ${result.deleted} rows.` });
             setFilterSheet('');
             setPage(1);
@@ -327,33 +340,48 @@ export default function ImportedData() {
     };
 
     // Download (Excel / Word / CSV): the rows on this page, with the same columns as the table.
-    const downloadHeaders = ['#', 'File', ...columns.map(columnLabel)];
-    const downloadRows = () => result.items.map((item, i) => [
-        ((page - 1) * pageSize) + i + 1,
-        String(item.sheet_name || ''),
-        ...columns.map((c) => cellValue(item.data, c) ?? '')
-    ]);
+    const downloadHeaders = [...columns.map(columnLabel), 'File'];
+    const downloadRows = () => result.items.map((item) => [...columns.map((c) => cellValue(item.data, c) ?? ''), String(item.sheet_name || '')]);
 
     // Prints every matching row (all pages, every column), however many paper pages it takes.
+    const loadAllRows = async (what) => {
+        const rows = [];
+        let total = 0;
+        for (let p = 1; ; p += 1) {
+            setNotice({ type: 'success', text: `Loading data for ${what}… ${rows.length.toLocaleString('en-IN')}${total ? ` of ${total.toLocaleString('en-IN')}` : ''} rows` });
+            const chunk = await api.query({ ...baseQuery, page: p, pageSize: PRINT_CHUNK });
+            rows.push(...chunk.items);
+            total = chunk.total;
+            if (rows.length >= total || chunk.items.length === 0) return { rows, cols: visibleColumns(allColumns, rows, (c) => isFilterActive(columnFilter.filters[c])) };
+        }
+    };
+    // Export: every matching row as an Excel file.
+    const exportSheets = async () => {
+        if (result.total > EXPORT_MAX) {
+            throw Object.assign(new Error(`Too many rows for one Excel file. Choose a file or search first (up to ${EXPORT_MAX.toLocaleString('en-IN')} rows).`), { forUser: true });
+        }
+        try {
+            const { rows, cols } = await loadAllRows('Excel');
+            return [{
+                name: title,
+                columns: [...cols.map((c, i) => ({ key: `c${i}`, label: columnLabel(c) })), { key: 'file', label: 'File' }],
+                records: rows.map((item) => ({ ...Object.fromEntries(cols.map((c, i) => [`c${i}`, textOf(item.data, c)])), file: item.sheet_name }))
+            }];
+        } finally {
+            setNotice(null);
+        }
+    };
+
     const handlePrint = async () => {
         if (result.total === 0) {
             setNotice({ type: 'error', text: 'No data to print' });
             return;
         }
         try {
-            const rows = [];
-            let total = 0;
-            for (let p = 1; ; p += 1) {
-                setNotice({ type: 'success', text: `Loading data for print… ${rows.length.toLocaleString('en-IN')}${total ? ` of ${total.toLocaleString('en-IN')}` : ''} rows` });
-                const chunk = await importedDataApi.query({ ...baseQuery, page: p, pageSize: PRINT_CHUNK });
-                rows.push(...chunk.items);
-                total = chunk.total;
-                if (rows.length >= total || chunk.items.length === 0) break;
-            }
-            const cols = visibleColumns(result.columns, rows, (c) => isFilterActive(columnFilter.filters[c]));
+            const { rows, cols } = await loadAllRows('print');
             const showSheet = !filterSheet;
             printTableReport({
-                title: filterSheet ? `Previous Data: ${filterSheet}` : 'Previous Data',
+                title: filterSheet ? `${title}: ${filterSheet}` : title,
                 subtitle: `${rows.length.toLocaleString('en-IN')} rows.`,
                 headers: ['#', ...(showSheet ? ['File'] : []), ...cols.map(columnLabel)],
                 rows: rows.map((item, i) => [i + 1, ...(showSheet ? [item.sheet_name || ''] : []), ...cols.map((c) => cellValue(item.data, c) ?? '')]),
@@ -365,86 +393,69 @@ export default function ImportedData() {
         }
     };
 
-    const handleShare = () => {
-        if (result.items.length === 0) {
-            setNotice({ type: 'error', text: 'No data to share' });
-            return;
-        }
-
-        const shareText = `I have imported ${result.total} records from ${result.sheets.length} sheet(s) in the Previous Data section. `;
-        const shareData = {
-            title: 'Previous Data - CRM Import',
-            text: shareText,
-            url: window.location.href
-        };
-
-        if (navigator.share) {
-            navigator.share(shareData).catch(() => {});
-        } else {
-            // Fallback: copy to clipboard
-            const text = `${shareData.title}\n${shareData.text}\n${shareData.url}`;
-            navigator.clipboard.writeText(text);
-            setNotice({ type: 'success', text: 'Link copied to clipboard!' });
-        }
-    };
-
-    const openAddModal = () => {
-        const fields = result.items.length > 0 ? Object.keys(result.items[0].data) : [];
-        setFormFields(fields);
-        setFormData(fields.reduce((acc, f) => ({ ...acc, [f]: '' }), {}));
-        setEditingId(null);
-        setFormSheet(filterSheet);
-        setFormError('');
-        setShowAddModal(true);
-    };
-
-    const openEditModal = (item) => {
-        setFormFields(Object.keys(item.data));
-        setFormData({ ...item.data });
-        setEditingId(item.id);
-        setShowAddModal(true);
-    };
-
-    const handleSaveData = async () => {
-        if (!editingId) {
-            if (!formSheet) return setFormError('Choose the file to add this row to');
-            if (!Object.values(formData).some((v) => String(v).trim())) return setFormError('Fill in at least one field');
-        } else if (!filterSheet) {
-            setNotice({ type: 'error', text: 'Please select a sheet first' });
-            return;
-        }
-
+    // The rows on this page as a CSV file; copied where the device cannot share files.
+    const handleShare = async () => {
+        const file = new File([csvBlob(downloadHeaders, downloadRows())], `${fileBase}-${todayIso()}.csv`, { type: 'text/csv' });
         try {
-            if (editingId) {
-                // Update existing
-                const item = result.items.find(i => i.id === editingId);
-                if (item) {
-                    item.data = formData;
-                    setNotice({ type: 'success', text: 'Row updated successfully' });
-                }
+            if (navigator.canShare?.({ files: [file] })) {
+                await navigator.share({ title, files: [file] });
             } else {
-                // Add new
-                await importedDataApi.import(formSheet, [formData], { append: true });
-                setNotice({ type: 'success', text: `New row added at the end of "${formSheet}"` });
+                await navigator.clipboard.writeText([downloadHeaders, ...downloadRows()].map((row) => row.join('\t')).join('\n'));
+                showToast(`Copied the ${result.items.length} rows of this page. Paste them in Excel, WhatsApp or email.`);
             }
-            setShowAddModal(false);
-            setFormData({});
-            await load();
+        } catch (err) {
+            if (err.name !== 'AbortError') showToast('Could not share. Use Download instead.', 'error');
+        }
+    };
+
+    const openAddModal = () => setFormItem({});
+    const pickSalesperson = (name) => {
+        columnFilter.setFilter('COMING', isOnlyName(name) ? null : { values: [name] });
+        setPage(1);
+    };
+    const isOnlyName = (name) => {
+        const values = columnFilter.filters.COMING?.values;
+        return values?.length === 1 && values[0] === name;
+    };
+    const openEditModal = async (item) => {
+        try {
+            const files = cellValue(item.data, FILES) ? await api.rowFiles(item.id) : {};
+            setFormItem(recordOf(item, files));
         } catch (error) {
             setNotice({ type: 'error', text: `Error: ${error.message}` });
         }
     };
 
+    // Where the form saves: a row of the chosen file, its pictures beside it.
+    const formSheet = formItem?.sheet || filterSheet || ownFile;
+    const saveFiles = (id, { sirImages, priceImages }) => api.saveRowFiles(id, { sirImages, priceImages });
+    const store = {
+        hint: 'Kept with the row in this data.',
+        note: <>Saved in <b>{title}</b>, file <b>{formSheet}</b>.</>,
+        create: async (form) => {
+            const row = { ...Object.fromEntries(PARTY_COLUMNS.map((c) => [c, ''])), 'sno.': String(Number(sheetSizes[formSheet] || 0) + 1) };
+            const data = rowOf(form, row);
+            const { ids: [id] } = await api.import(formSheet, [data], { append: true });
+            if (cellValue(data, FILES)) await saveFiles(id, form);
+            return recordOf({ id, data, sheet_name: formSheet }, form);
+        },
+        update: async (form) => {
+            const data = rowOf(form, form.row);
+            if (cellValue(form.row, FILES) || cellValue(data, FILES)) await saveFiles(form.id, form);
+            await api.updateRow(form.id, data);
+            return recordOf({ id: form.id, data, sheet_name: formSheet }, form);
+        }
+    };
+
     const handleDeleteRow = async (id) => {
-        if (!window.confirm('Delete this row?')) return;
+        const ok = await confirm({ title: 'Delete this party?', message: `The row and its pictures are removed from ${title}. This cannot be undone.`, confirmLabel: 'Delete', danger: true });
+        if (!ok) return false;
 
         try {
-            const item = result.items.find(i => i.id === id);
-            if (item) {
-                const newItems = result.items.filter(i => i.id !== id);
-                setResult({ ...result, items: newItems, total: result.total - 1 });
-                setNotice({ type: 'success', text: 'Row deleted successfully' });
-            }
+            await api.deleteRow(id);
+            setNotice({ type: 'success', text: 'Row deleted successfully' });
+            await load();
+            return true;
         } catch (error) {
             setNotice({ type: 'error', text: `Error: ${error.message}` });
         }
@@ -459,12 +470,19 @@ export default function ImportedData() {
 
     return (
         <div>
-            <div style={{ marginBottom: 24 }}>
-                <h1 style={{ fontSize: 28, marginBottom: 4 }}>Previous Data</h1>
-                <p style={{ color: 'var(--text-2)', margin: 0 }}>
-                    Import Excel data • {fmt(result.total)} {isSearching ? 'matching' : 'total'} records from {isSearching ? `${matchedSheets} of ${result.sheets.length} files` : `${result.sheets.length} files`}
-                </p>
-            </div>
+            <PageHeader title={title} subtitle={`${fmt(result.total)} ${isSearching ? 'matching' : 'total'} parties from ${isSearching ? `${matchedSheets} of ${result.sheets.length}` : result.sheets.length} files`}>
+                {isAdmin(user) && <ImportButtons onPick={(kind) => setShowImport(showImport === kind ? null : kind)} />}
+                {isAdmin(user) && <button type="button" className="btn btn-primary" onClick={openAddModal}><Plus /> Add New</button>}
+                {isAdmin(user) && (
+                    <button type="button" className="btn" onClick={() => setShowBulk(true)} disabled={result.total === 0} title="Find and replace text in many rows at once (Ctrl+H)">
+                        <Replace /> Find &amp; Replace{selected.size > 0 ? ` (${fmt(selected.size)} rows ticked)` : ''}
+                    </button>
+                )}
+                <DownloadMenu base={`${fileBase}-${todayIso()}`} title={filterSheet ? `${title}: ${filterSheet}` : title} headers={downloadHeaders} getRows={downloadRows} disabled={result.items.length === 0} />
+                <ExportButton filename={fileBase} count={result.total} getSheets={exportSheets} />
+                <button type="button" className="btn" onClick={handlePrint} disabled={result.items.length === 0}><Printer /> Print</button>
+                <button type="button" className="btn" onClick={handleShare} disabled={result.items.length === 0}><Share2 /> Share</button>
+            </PageHeader>
 
             {notice && (
                 <div className={`alert ${notice.type === 'error' ? 'error' : 'success'}`} style={{ marginBottom: 16 }}>
@@ -480,23 +498,6 @@ export default function ImportedData() {
                 </div>
             )}
 
-            <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
-                {isAdmin(user) && <ImportButtons onPick={(kind) => setShowImport(showImport === kind ? null : kind)} />}
-                {isAdmin(user) && <button className="btn" onClick={openAddModal} disabled={result.sheets.length === 0} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <Plus size={18} /> Add New
-                </button>}
-                {isAdmin(user) && <button className="btn" onClick={() => setShowBulk(true)} disabled={result.total === 0} style={{ display: 'flex', alignItems: 'center', gap: 8 }} title="Find and replace text in many rows at once (Ctrl+H)">
-                    <Edit2 size={18} /> Find &amp; Replace{selected.size > 0 ? ` (${fmt(selected.size)} rows ticked)` : ''}
-                </button>}
-                <DownloadMenu base={`previous-data-${new Date().toISOString().slice(0, 10)}`} title={filterSheet ? `Previous Data: ${filterSheet}` : 'Previous Data'} headers={downloadHeaders} getRows={downloadRows} disabled={result.items.length === 0} />
-                <button className="btn" onClick={handlePrint} disabled={result.items.length === 0} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <Printer size={18} /> Print
-                </button>
-                <button className="btn" onClick={handleShare} disabled={result.items.length === 0} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <Share2 size={18} /> Share
-                </button>
-            </div>
-
             {showImport && (
                 <div style={{ padding: 20, background: 'var(--primary-soft)', border: '1px solid var(--primary)', borderRadius: 10, marginBottom: 20 }}>
                     <h3 style={{ marginTop: 0 }}>📊 Import {showImport === 'word' ? 'Word' : 'Excel'} Data</h3>
@@ -510,13 +511,24 @@ export default function ImportedData() {
                 </div>
             )}
 
-            <div style={{ padding: 16, background: 'var(--surface-2)', borderRadius: 10, marginBottom: 20, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+            <div className="toolbar">
                 <SearchInput searchText={searchText} onSearchChange={(text) => { setSearchText(text); setPage(1); }} />
-                <select className="input" value={filterSheet} onChange={(e) => { setFilterSheet(e.target.value); setPage(1); }} aria-label="Filter by file">
+                <select className="select" style={{ width: 'auto', maxWidth: 280 }} value={filterSheet} onChange={(e) => { setFilterSheet(e.target.value); setPage(1); }} aria-label="Filter by file">
                     <option value="">All files ({result.sheets.length})</option>
                     {result.sheets.map((sheet) => <option key={sheet} value={sheet}>{sheet} ({fmt(result.sheetCounts[sheet])})</option>)}
                 </select>
             </div>
+
+            {topNames.length > 0 && (
+                <div className="sp-quick" role="group" aria-label="Show one salesperson's parties">
+                    <span className="muted">Salesperson:</span>
+                    {topNames.map(({ value, count }) => (
+                        <button key={value} type="button" className={`sp-quick-btn ${isOnlyName(value) ? 'on' : ''}`} aria-pressed={isOnlyName(value)} onClick={() => pickSalesperson(value)}>
+                            {value} <b>{fmt(count)}</b>
+                        </button>
+                    ))}
+                </div>
+            )}
 
             {isAdmin(user) && pickedCells.size > 0 && (
                 <form className="cell-fill-bar" onSubmit={(e) => { e.preventDefault(); fillCells(); }}
@@ -541,62 +553,61 @@ export default function ImportedData() {
             <FilterChips filter={columnFilter} labelOf={columnLabel} searchText={searchText} onClearSearch={() => { setSearchText(''); setPage(1); }} />
 
             {/* Data Table */}
-            <div ref={tableBoxRef} className="table-wrap" style={{ opacity: loading ? 0.6 : 1, transition: 'opacity .15s' }}>
-                <table className="table">
+            <div className="card">
+            <div ref={tableBoxRef} className="table-wrap full-rows" style={{ opacity: loading ? 0.6 : 1, transition: 'opacity .15s' }}>
+                <table className="table stack">
                     <FilterHead
-                        columns={columns.map((key) => ({ key, label: columnLabel(key) }))}
+                        columns={columns.map((key) => ({ key, label: columnLabel(key), minWidth: MIN_WIDTHS[key] }))}
                         filter={columnFilter}
                         loadValues={loadValues}
                         replacer={valueReplacerForServer}
                         before={[
-                            ...(isAdmin(user) ? [<th key="tick" style={{ width: 36 }}><input type="checkbox" checked={allOnPageTicked} onChange={togglePage} aria-label="Select all rows on this page" /></th>] : []),
-                            <th key="no" style={{ width: 50 }}>#</th>
+                            ...(isAdmin(user) ? [<th key="tick" style={{ width: 36 }}><input type="checkbox" checked={allOnPageTicked} onChange={togglePage} aria-label="Select all rows on this page" /></th>] : [])
                         ]}
-                        after={[<th key="file" style={{ minWidth: 150 }}>File</th>, <th key="actions" style={{ width: 80, textAlign: 'center' }}>Actions</th>]}
+                        after={[<th key="file" style={{ minWidth: 150 }}>File</th>, <th key="actions" className="actions"><span className="sr-only">Actions</span></th>]}
                     />
                     <tbody>
                         {result.items.length === 0 ? (
                             <tr>
-                                <td colSpan={columns.length + (isAdmin(user) ? 4 : 3)} style={{ textAlign: 'center', padding: '40px 12px', color: 'var(--text-2)' }}>
+                                <td colSpan={columns.length + (isAdmin(user) ? 3 : 2)} style={{ textAlign: 'center', padding: '40px 12px', color: 'var(--text-2)' }}>
                                     {isSearching
                                         ? <>No rows match these filters. <button type="button" className="btn" onClick={clearAllFilters} style={{ marginLeft: 8 }}>Clear filters</button></>
-                                        : 'No data found. Import Excel to get started.'}
+                                        : 'No data found. Press Add New to fill in the form, or import Excel.'}
                                 </td>
                             </tr>
                         ) : (
                             result.items.map((item, index) => (
                                 <tr key={item.id} style={selected.has(item.id) ? { background: 'var(--primary-soft)' } : undefined}>
                                     {isAdmin(user) && <td style={{ width: 36 }}><input type="checkbox" checked={selected.has(item.id)} onChange={() => toggleRow(item.id)} aria-label={`Select row ${((page - 1) * pageSize) + index + 1}`} /></td>}
-                                    <td style={{ width: '50px', fontVariantNumeric: 'tabular-nums', fontSize: 13 }}>
-                                        {((page - 1) * pageSize) + index + 1}
-                                    </td>
                                     {columns.map((field, colIndex) => {
                                         const picked = pickedCells.has(`${item.id}\u0001${field}`);
                                         return (
                                         <td
                                             key={`${item.id}-${field}`}
+                                            data-label={columnLabel(field)}
                                             onMouseDown={(e) => { if (e.shiftKey && isAdmin(user)) e.preventDefault(); }}
                                             onClick={(e) => clickCell(e, index, colIndex)}
-                                            style={{ fontSize: 13, color: 'var(--text-2)', maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', cursor: isAdmin(user) ? 'cell' : undefined, ...(picked ? { background: 'var(--primary-soft)', boxShadow: 'inset 0 0 0 2px var(--primary)', color: 'var(--text-1)' } : {}) }}
+                                            style={{ overflowWrap: 'anywhere', cursor: isAdmin(user) ? 'cell' : undefined, ...(picked ? { background: 'var(--primary-soft)', boxShadow: 'inset 0 0 0 2px var(--primary)' } : {}) }}
                                         >
-                                            {String(cellValue(item.data, field) || '—')}
+                                            <Cell item={item} field={field} onOpen={() => setViewing(item)} />
                                         </td>
                                         );
                                     })}
-                                    <td style={{ fontSize: 12, color: 'var(--text-3)', maxWidth: '200px', overflowWrap: 'anywhere' }}>{item.sheet_name}</td>
-                                    <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
-                                        {isAdmin(user) && <button type="button" className="icon-btn sm" onClick={() => openEditModal(item)} title="Edit">
-                                            <Edit2 size={16} />
-                                        </button>}
-                                        {isAdmin(user) && <button type="button" className="icon-btn sm danger" onClick={() => handleDeleteRow(item.id)} title="Delete">
-                                            <Trash2 size={16} />
-                                        </button>}
+                                    <td data-label="File" className="file-cell" title={item.sheet_name}>{item.sheet_name}</td>
+                                    <td className="actions">
+                                        <div className="row-actions">
+                                            <button type="button" className="icon-btn" onClick={() => setViewing(item)} title="View details" aria-label={`View ${nameOf(item)}`}><Eye /></button>
+                                            <RecordShareMenu title={nameOf(item)} rows={detailsOf(item)} phone={textOf(item.data, 'WhatsApp') || textOf(item.data, 'CONTACT ')} email={textOf(item.data, 'EMAIL ID ')} />
+                                            {isAdmin(user) && <button type="button" className="icon-btn" onClick={() => openEditModal(item)} title="Edit" aria-label={`Edit ${nameOf(item)}`}><Pencil /></button>}
+                                            {isAdmin(user) && <button type="button" className="icon-btn danger" onClick={() => handleDeleteRow(item.id)} title="Delete" aria-label={`Delete ${nameOf(item)}`}><Trash2 /></button>}
+                                        </div>
                                     </td>
                                 </tr>
                             ))
                         )}
                     </tbody>
                 </table>
+            </div>
             </div>
 
             {result.total > 0 && (
@@ -626,7 +637,7 @@ export default function ImportedData() {
             {isAdmin(user) && result.sheets.length > 0 && (
                 <div style={{ marginTop: 24, padding: 16, background: 'var(--surface-2)', borderRadius: 10 }}>
                     <h3 style={{ marginTop: 0, fontSize: 14 }}>📋 Data Sheets</h3>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 12 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12 }}>
                         {result.sheets.map((sheet) => (
                             <div key={sheet} style={{ padding: 12, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                                 <span style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }} title={sheet}>{sheet}</span>
@@ -641,6 +652,7 @@ export default function ImportedData() {
 
             {showBulk && (
                 <BulkEditModal
+                    api={api}
                     columns={result.columns}
                     selectedIds={[...selected]}
                     total={result.total}
@@ -655,70 +667,25 @@ export default function ImportedData() {
                 />
             )}
 
-            {/* Add/Edit Modal */}
-            {showAddModal && (
-                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-                    <div style={{ background: 'var(--surface)', borderRadius: 10, padding: 24, maxWidth: 500, width: '90%', maxHeight: '80vh', overflow: 'auto', boxShadow: '0 20px 60px rgba(0,0,0,0.3)' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-                            <h2 style={{ margin: 0, fontSize: 20 }}>{editingId ? '✏️ Edit Row' : '➕ Add New Row'}</h2>
-                            <button type="button" className="icon-btn" onClick={() => setShowAddModal(false)} aria-label="Close">
-                                <X size={20} />
-                            </button>
-                        </div>
-
-                        {!editingId && (
-                            <div style={{ marginBottom: 12 }}>
-                                <label htmlFor="row-file" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6, color: 'var(--text-1)' }}>File *</label>
-                                <select id="row-file" className="input" value={formSheet} onChange={(e) => { setFormSheet(e.target.value); setFormError(''); }}>
-                                    <option value="">Choose a file</option>
-                                    {result.sheets.map((sheet) => <option key={sheet} value={sheet}>{sheet}</option>)}
-                                </select>
-                            </div>
-                        )}
-                        {editingId && filterSheet && (
-                            <div style={{ marginBottom: 16, padding: 12, background: 'var(--primary-soft)', borderRadius: 8, fontSize: 13 }}>
-                                <strong>Sheet:</strong> {filterSheet}
-                            </div>
-                        )}
-
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 20 }}>
-                            {formFields.map((field) => (
-                                <div key={field}>
-                                    <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6, color: 'var(--text-1)' }}>
-                                        {columnLabel(field)}
-                                    </label>
-                                    {columnLabel(field) === 'Date' ? (
-                                        <DateTextInput
-                                            value={formData[field] || ''}
-                                            onChange={(value) => setFormData((f) => ({ ...f, [field]: value }))}
-                                            placeholder={`Enter ${columnLabel(field)}`}
-                                        />
-                                    ) : (
-                                        <input
-                                            type="text"
-                                            className="input"
-                                            value={formData[field] || ''}
-                                            onChange={(e) => setFormData({ ...formData, [field]: e.target.value })}
-                                            placeholder={`Enter ${columnLabel(field)}`}
-                                        />
-                                    )}
-                                </div>
-                            ))}
-                        </div>
-
-                        {formError && <div className="alert error" role="alert" style={{ marginBottom: 12 }}>{formError}</div>}
-                        <div style={{ display: 'flex', gap: 12 }}>
-                            <button className="btn" onClick={handleSaveData} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-                                💾 Save
-                            </button>
-                            <button className="btn secondary" onClick={() => setShowAddModal(false)} style={{ flex: 1 }}>
-                                Cancel
-                            </button>
-                        </div>
-                    </div>
-                </div>
+            {viewing && (
+                <RecordView
+                    title={nameOf(viewing)}
+                    rows={detailsOf(viewing)}
+                    onClose={() => setViewing(null)}
+                    onEdit={isAdmin(user) ? () => { const v = viewing; setViewing(null); openEditModal(v); } : null}
+                    onDelete={isAdmin(user) ? () => { const v = viewing; setViewing(null); handleDeleteRow(v.id); } : null}
+                />
             )}
-
+            {formItem && (
+                <ClientForm
+                    client={formItem.id ? formItem : null}
+                    salespersons={salespersons}
+                    store={store}
+                    onClose={closeForm}
+                    onSaved={load}
+                    onDelete={async (c) => { if (await handleDeleteRow(c.id)) closeForm(); }}
+                />
+            )}
         </div>
     );
 }

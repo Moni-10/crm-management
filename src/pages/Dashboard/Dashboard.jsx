@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-    ArrowUpRight, BellRing, Building2, CalendarDays, ChartNoAxesColumn, Clock, DatabaseBackup, FilePlus2,
-    FileText, MapPin, Phone, PhoneCall, Plus, Settings, Star, Trophy, Users, Mail, Edit2, Trash2
+    ArrowUpRight, BellRing, Building2, CalendarDays, ChartNoAxesColumn, Clock, Contact, DatabaseBackup, FilePlus2,
+    FileSpreadsheet, FileText, MapPin, Phone, PhoneCall, Plus, Settings, Star, Trophy, Users, Mail, Edit2, Trash2
 } from 'lucide-react';
-import { activityApi, callsApi, eventsApi, partiesApi, quotationsApi, salespersonsApi } from '../../api';
+import { activityApi, callsApi, cardsApi, eventsApi, partiesApi, priceListsApi, quotationsApi, salespersonsApi } from '../../api';
+import { activeSalespersons } from '../../utils/salespersons';
 import { Avatar, Badge, EmptyState, ErrorState } from '../../components/ui';
 import { optional } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
@@ -120,11 +121,11 @@ export default function Dashboard() {
     const { user } = useAuth();
     const today = todayIso();
     const { data, loading, error, reload } = useLoad(async () => {
-        const [parties, salespersons, quotations, events, activity, calls, callsToday] = await Promise.all([
+        const [parties, salespersons, quotations, events, activity, calls, callsToday, cards, prices] = await Promise.all([
             optional(partiesApi.list()), optional(salespersonsApi.list()), optional(quotationsApi.list()), optional(eventsApi.list()), activityApi.recent(8),
-            optional(callsApi.query({ page: 1, pageSize: 6 }), NO_CALLS), optional(callsApi.query({ date: today, page: 1, pageSize: 1 }), NO_CALLS)
+            optional(callsApi.query({ page: 1, pageSize: 6 }), NO_CALLS), optional(callsApi.query({ date: today, page: 1, pageSize: 1 }), NO_CALLS), optional(cardsApi.count(), { total: 0 }), optional(priceListsApi.list())
         ]);
-        return { parties, salespersons, quotations, events, activity, calls, callsToday: callsToday.total };
+        return { parties, salespersons, quotations, events, activity, calls, callsToday: callsToday.total, cardCount: cards.total, priceCount: prices.length };
     });
 
     const view = useMemo(() => {
@@ -165,7 +166,7 @@ export default function Dashboard() {
             ...parties.filter((p) => p.followUpDate === today).map((p) => ({ key: `p${p.id}`, title: `Follow up with ${p.companyName}`, to: `/parties/${p.id}` }))
         ];
 
-        const perPerson = salespersons
+        const perPerson = activeSalespersons(salespersons)
             .map((sp) => ({ sp, count: parties.filter((p) => p.assignedSalesperson === sp.id).length }))
             .sort((a, b) => b.count - a.count)
             .slice(0, 5);
@@ -197,7 +198,7 @@ export default function Dashboard() {
         );
     }
 
-    const { parties, salespersons, quotations, events, activity, calls, callsToday } = data;
+    const { parties, salespersons, quotations, events, activity, calls, callsToday, cardCount, priceCount } = data;
     const totalPipeline = view.pipeline.reduce((s, p) => s + p.count, 0);
     const medals = ['gold', 'silver', 'bronze'];
 
@@ -221,14 +222,17 @@ export default function Dashboard() {
                     </div>
                 </div>
                 <div className="dash-hero-figures">
-                    {canView(user, 'calls') && <Link to="/calling-details" className="dash-fig">
-                        <b>{fmt(callsToday)}</b><span>Calls today</span>
+                    {canView(user, 'quotations') && <Link to="/quotations" className="dash-fig hot hot-quote">
+                        <FileText aria-hidden="true" /><b>{fmt(quotations.length)}</b><span>Quotations</span>
                     </Link>}
-                    {canView(user, 'quotations') && <Link to="/quotations" className="dash-fig">
-                        <b>{formatCompactCurrency(view.openValue)}</b><span>Open quotations</span>
+                    {canView(user, 'quotations') && <Link to="/price-lists" className="dash-fig hot hot-price">
+                        <FileSpreadsheet aria-hidden="true" /><b>{fmt(priceCount)}</b><span>Price Excel</span>
                     </Link>}
-                    {canView(user, 'events') && <Link to="/followups" className="dash-fig">
-                        <b>{fmt(view.pending)}</b><span>Follow-ups due</span>
+                    {canView(user, 'cards') && <Link to="/visiting-cards" className="dash-fig hot hot-card">
+                        <Contact aria-hidden="true" /><b>{fmt(cardCount)}</b><span>Visiting cards</span>
+                    </Link>}
+                    {canView(user, 'parties') && <Link to="/parties" className="dash-fig hot hot-party">
+                        <Building2 aria-hidden="true" /><b>{fmt(parties.length)}</b><span>Parties</span>
                     </Link>}
                 </div>
             </section>
@@ -250,7 +254,7 @@ export default function Dashboard() {
 
             <div className="kpi-grid">
                 {canView(user, 'parties') && <StatTile to="/parties" label="Parties" value={fmt(parties.length)} note={`+${view.newParties} this month`} up={view.newParties > 0} icon={Building2} tone="c" />}
-                {canView(user, 'salespersons') && <StatTile to="/salespersons" label="Salespersons" value={fmt(salespersons.length)} note="On the team" icon={Users} tone="m" />}
+                {canView(user, 'salespersons') && <StatTile to="/salespersons" label="Salespersons" value={fmt(activeSalespersons(salespersons).length)} note="On the team" icon={Users} tone="m" />}
                 {canView(user, 'calls') && <StatTile to="/calling-details" label="Calling Data" value={fmt(calls.total)} note={`${fmt(callsToday)} today`} up={callsToday > 0} icon={PhoneCall} tone="y" />}
                 {canView(user, 'quotations') && <StatTile to="/quotations" label="Quotations" value={fmt(quotations.length)} note={`${formatCompactCurrency(view.openValue)} open`} icon={FileText} tone="k" />}
                 {canView(user, 'parties') && <StatTile to="/parties" label="Active clients" value={fmt(view.activeParties)} note={`of ${fmt(parties.length)} parties`} icon={Star} tone="g" />}

@@ -1,7 +1,9 @@
 import { DEFAULT_COMPANY } from '../../config/company';
 import { detailedRows, DETAILED_STYLES, PAGINATE } from './detailedSheet';
+import { FREE_STYLES, freeRows, freeTable, isFree } from './freeSheet';
 import { EDIT_STYLES, editable as editableText, readOnly } from './sheetEditing';
 import { escapeHtml, multiline, quotationTotals, splitAmount } from './sheetText';
+import { watermarkCss } from './watermark';
 
 export { quotationTotals };
 
@@ -21,7 +23,8 @@ export { quotationTotals };
 // them only against a real print. Companies without their own entry use the MMW paper.
 //   customer - the customer's details, inside their box; ref / date - on the "Our Ref ... Dated ..." line
 //   table    - left edge, first item line, bottom of the TOTAL row, and the widths of the
-//              No. | Particulars | Rs. | P. columns
+//              No. | Particulars | Rs. | P. columns; gap - extra space before the particulars
+//   middle - the middle of the printed table, where the watermark goes
 //   flowBottom - where the detailed format must stop (above the printed NOTE)
 // The same paper comes out up to 2 mm to the side or lower from one print to the next, so the
 // texts stay well clear of the lines (see .c-part).
@@ -29,29 +32,44 @@ const MMW_LAYOUT = {
     customer: { left: 19, top: 58.5, width: 77, height: 31 },
     ref: { left: 124, top: 68.3 },
     date: { left: 172, top: 68.3 },
-    table: { left: 14, top: 117, bottom: 244, columns: [13, 130, 30, 7], flowBottom: 247 }
+    table: { left: 14, top: 117, bottom: 244, columns: [13, 130, 30, 7], flowBottom: 247 },
+    middle: { x: 104, y: 182 }
 };
 const AZAD_DOWN = 10;
+// On the paper of Mohindra Mechanical Works the "Our Ref" lines are lower than on the general MMW paper.
+const WORKS_REF = 81.3; // top of the "Our Ref" line; "Your Ref" is 6.8 mm below it
 const LAYOUTS = {
+    // Mohindra Mechanical Works (company id 1): measured from a photo of a real print. The printer puts the
+    // text up to 4 mm to the right on the paper, so everything stands where it is right with and without that.
+    1: {
+        customer: { left: 16, top: 60, width: 78, height: 30 },
+        ref: { left: 122, top: 80.6 },
+        date: { left: 171.5, top: 80.6 },
+        table: { left: 12, top: 117, bottom: 244, columns: [12, 132, 31, 7], gap: 2.5, flowBottom: 247 },
+        middle: { x: 104, y: 182 }
+    },
     // Roto 'N' Print Pack Industries (company id 3), between two measured prints
     3: {
         customer: { left: 19, top: 64, width: 78, height: 28 },
         ref: { left: 121, top: 77.8 },
         date: { left: 177, top: 77.8 },
-        table: { left: 12.5, top: 118, bottom: 244, columns: [17, 131, 31, 7], flowBottom: 235 }
+        table: { left: 12.5, top: 118, bottom: 244, columns: [17, 131, 31, 7], flowBottom: 235 },
+        middle: { x: 105.5, y: 176.5 }
     },
     // Azad Paper Industries (company id 4): the MMW table, AZAD_DOWN lower. Measured from a photo.
     4: {
         customer: { left: 19, top: 58.5 + AZAD_DOWN, width: 77, height: 31 },
         ref: { left: 120, top: 68 + AZAD_DOWN },
         date: { left: 170, top: 68 + AZAD_DOWN },
-        table: { ...MMW_LAYOUT.table, top: 117 + AZAD_DOWN, bottom: 244 + AZAD_DOWN, flowBottom: 247 + AZAD_DOWN }
+        table: { ...MMW_LAYOUT.table, top: 117 + AZAD_DOWN, bottom: 244 + AZAD_DOWN, flowBottom: 247 + AZAD_DOWN },
+        middle: { x: 104, y: 182 + AZAD_DOWN }
     }
 };
 
 // version 2: the text became Calibri 11 pt; a text size saved before that is not used any more
+// tilt: for a printer that pulls the paper in at a slant: how much higher (mm) the right edge of the text is printed
 // onePage: the detailed format is made to fit on one sheet of paper (see PAGINATE)
-export const DEFAULT_CALIBRATION = { offsetX: 0, offsetY: 0, fontSize: 11, onePage: true, version: 2 };
+export const DEFAULT_CALIBRATION = { offsetX: 0, offsetY: 0, tilt: 0, fontSize: 11, onePage: true, version: 2 };
 
 const CALIBRATION_KEY = 'quotationPrintCalibration';
 
@@ -167,12 +185,15 @@ body { font-family: Arial, Helvetica, sans-serif; color: #000; -webkit-print-col
 .lh .hline { left: 14mm; top: 115mm; width: 180mm; border-top: 0.35mm solid #000; }
 
 /* ---------- data we print ---------- */
-.dt { font-family: Calibri, Carlito, Arial, sans-serif; font-size: var(--fs); line-height: 1.2; transform: translate(var(--ox), var(--oy)); }
+.dt { font-family: Calibri, Carlito, Arial, sans-serif; font-size: var(--fs); line-height: 1.2; transform: translate(var(--ox), var(--oy)); transform-origin: 105mm 148.5mm; }
 .dt .row { display: grid; grid-template-columns: var(--cols); }
 .dt .c-no { text-align: center; }
-.dt .c-part { padding: 0 4mm 0 9mm; }
+.dt .c-part { padding: 0 4mm 0 calc(9mm + var(--gap)); }
 .dt .c-rs { text-align: right; padding-right: 3mm; }
-.dt .c-p { text-align: center; font-size: calc(var(--fs) - 1.5pt); }
+/* The paise stand on the same line as the rupees, and are small enough to stay between the two lines of their
+   column when the paper goes in up to 2 mm to the side. */
+.dt .c-rs, .dt .c-p { align-self: first baseline; }
+.dt .c-p { text-align: center; font-size: calc(var(--fs) - 2.5pt); }
 .dt .item, .dt .terms { margin-bottom: 1.6mm; }
 .dt .terms { font-size: calc(var(--fs) - 1pt); }
 .dt .total { font-weight: 700; font-size: calc(var(--fs) + 1pt); }
@@ -181,10 +202,12 @@ body { font-family: Arial, Helvetica, sans-serif; color: #000; -webkit-print-col
     .dt { color: #0a2a8a; }
     body { padding: 0; }
     body.preview-print .lh { display: none; }
+    body.preview-print .dt { transform: translate(var(--ox), var(--oy)) rotate(var(--tilt)); }
 }
 @media print {
     html, body { background: #fff; }
     body.data-only .lh { display: none; }
+    body.data-only .dt { transform: translate(var(--ox), var(--oy)) rotate(var(--tilt)); }
     .dt { color: #000; }
 }
 `;
@@ -263,7 +286,7 @@ const mmwLetterhead = (company) => `
     <div class="abs title red serif" style="font-size:${titleSize(company.name)}pt">${escapeHtml(company.name.toUpperCase())}</div>
 
     <div class="abs red b" style="left:11mm; bottom:243.6mm; font-size:7.5pt; line-height:1.4">${taglineHtml(company.tagline)}</div>
-    <div class="abs b" style="left:113mm; bottom:230.5mm; font-size:6.8pt; line-height:1.3">${officeBlock(company)}</div>
+    <div class="abs b" style="left:${company.id === 1 ? 111 : 113}mm; bottom:${company.id === 1 ? 221.3 : 230.5}mm; font-size:${company.id === 1 ? 8 : 6.8}pt; line-height:1.3">${officeBlock(company)}</div>
 
     ${mmwForm(company)}
 </div>`;
@@ -290,12 +313,14 @@ const azadLetterhead = (c) => {
 </div>`;
 };
 
+const refAt = (company, line) => (company.id === 1 ? `left:107mm; top:${WORKS_REF + line * 6.8}mm` : `top:${line ? 83 : 68.5}mm`);
+
 // The form on the MMW paper: customer box, "Our Ref" lines, table and signature.
 const mmwForm = (company) => `
     <div class="abs" style="left:12.5mm; top:55.5mm; width:85.5mm; height:35mm; border:0.35mm solid #000"></div>
 
-    <div class="abs refline" style="top:68.5mm"><span>Our Ref</span><span class="dots"></span><span>Dated</span><span class="dots"></span></div>
-    <div class="abs refline" style="top:83mm"><span>Your Ref</span><span class="dots"></span><span>Dated</span><span class="dots"></span></div>
+    <div class="abs refline" style="${refAt(company, 0)}"><span>Our Ref</span><span class="dots"></span><span>Dated</span><span class="dots"></span></div>
+    <div class="abs refline" style="${refAt(company, 1)}"><span>Your Ref</span><span class="dots"></span><span>Dated</span><span class="dots"></span></div>
 
     <div class="abs" style="left:10mm; top:92mm; width:190mm; font-size:7.5pt; line-height:1.2"><b>Dear Sir/s,</b><div style="text-indent:15mm">In compliance with your above referred enquiry, we have pleasure in quoting the following prices which we trust will enable you to favour us with your valued order:</div></div>
 
@@ -322,7 +347,7 @@ const letterhead = (company) => (LETTERHEADS[company.id] || mmwLetterhead)(compa
 /**
  * Full HTML document for one quotation.
  *   data        - quotation object (same shape the form/API uses)
- *   calibration - { offsetX, offsetY, fontSize, onePage } nudges the data layer for your printer
+ *   calibration - { offsetX, offsetY, tilt, fontSize, onePage } nudges the data layer for your printer
  *   editable - the texts can be changed on the sheet (see sheetEditing.js)
  *   printOnlyPreview - on screen, hide the letterhead too (shows exactly what will print)
  */
@@ -330,36 +355,37 @@ export function buildSheetHtml(data, calibration = DEFAULT_CALIBRATION, { printO
     const ed = editable ? editableText : readOnly;
     const { details } = data;
     const items = data.machineDetails || [];
-    const { customer, ref, date, table } = LAYOUTS[company.id] || MMW_LAYOUT;
+    const { customer, ref, date, table, middle } = LAYOUTS[company.id] || MMW_LAYOUT;
     const tableWidth = table.columns.reduce((sum, w) => sum + w, 0);
     const totalsTop = table.bottom - totalsRowCount(quotationTotals(data)) * 5.2;
     const fits = ITEM_AREA_LINES / Math.max(estimateLines(items, data), 1);
     const fontSize = Math.max(6.5, Math.min(calibration.fontSize, details ? calibration.fontSize : calibration.fontSize * fits));
 
-    const customerLines = [
-        data.companyName && `<div class="b">M/s. ${ed('companyName', escapeHtml(data.companyName))}</div>`,
-        data.partyName && `<div>Kind Attn: ${ed('partyName', escapeHtml(data.partyName))}</div>`,
-        data.address && `<div>${ed('address', multiline(data.address), { multi: true })}</div>`,
-        data.mobile && `<div>Mob: ${ed('mobile', escapeHtml(data.mobile))}</div>`
-    ].filter(Boolean).join('');
+    // One text, so that all of it can be selected, copied or removed at once; read back by customerFrom() in sheetEditing.js.
+    const customerLines = ed('customer', [
+        data.companyName && `<div class="b">M/s. ${escapeHtml(data.companyName)}</div>`,
+        data.partyName && `<div>Kind Attn: ${escapeHtml(data.partyName)}</div>`,
+        data.address && `<div>${multiline(data.address)}</div>`,
+        data.mobile && `<div>Mob: ${escapeHtml(data.mobile)}</div>`
+    ].filter(Boolean).join(''), { multi: true, cls: 'box', hint: 'Customer name, address and mobile' });
 
     return `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="UTF-8">
 <title>Quotation ${escapeHtml(data.quotationNumber || '')}</title>
-<style>${STYLES}${details ? DETAILED_STYLES : ''}${editable ? EDIT_STYLES : ''}</style>
+<style>${STYLES}${watermarkCss('.sheet', company.name, middle)}${details ? DETAILED_STYLES : ''}${isFree(data) ? FREE_STYLES : ''}${editable ? EDIT_STYLES : ''}</style>
 </head>
 <body class="${printOnlyPreview ? 'preview-print' : ''}"${calibration.onePage ? ' data-one-page' : ''}>
 <div class="sheet">
     ${letterhead(company)}
-    <div class="dt" style="--fs:${fontSize}pt; --ox:${calibration.offsetX}mm; --oy:${calibration.offsetY}mm; --cols:${table.columns.map((w) => `${w}mm`).join(' ')}">
+    <div class="dt" style="--fs:${fontSize}pt; --ox:${calibration.offsetX}mm; --oy:${calibration.offsetY}mm; --tilt:${(-Math.atan((calibration.tilt || 0) / 210) * 180 / Math.PI).toFixed(3)}deg; --cols:${table.columns.map((w) => `${w}mm`).join(' ')}; --gap:${table.gap || 0}mm">
         <div class="abs" style="left:${customer.left}mm; top:${customer.top}mm; width:${customer.width}mm; height:${customer.height}mm; overflow:hidden">${customerLines}</div>
         <div class="abs b" style="left:${ref.left}mm; top:${ref.top}mm; width:40mm">${ed('quotationNumber', escapeHtml(data.quotationNumber || ''))}</div>
         <div class="abs b" style="left:${date.left}mm; top:${date.top}mm; width:24mm">${ed('quotationDate', formatDate(data.quotationDate), { hint: 'dd-mm-yyyy' })}</div>
 
 ${details ? `
-        <div class="abs flow" style="left:${table.left}mm; top:${table.top}mm; width:${tableWidth}mm; height:${table.flowBottom - table.top - 4.5}mm"></div>
+        <div class="abs flow"${isFree(data) && editable ? ' data-rich contenteditable="true" spellcheck="false"' : ''} style="left:${table.left}mm; top:${table.top}mm; width:${tableWidth}mm; height:${table.flowBottom - table.top - 4.5}mm">${isFree(data) ? freeTable(table.columns) : ''}</div>
         <div class="abs contd" style="left:${table.left + table.columns[0]}mm; top:${table.flowBottom - 4}mm; width:${table.columns[1] - 3}mm"></div>` : `        <div class="abs" style="left:${table.left}mm; top:${table.top}mm; width:${tableWidth}mm; height:${totalsTop - table.top - 2}mm; overflow:hidden">
             ${itemRows(items, ed)}
             ${termsRows(data, ed)}
@@ -369,7 +395,7 @@ ${details ? `
         </div>`}
     </div>
 </div>
-${details ? `<template id="rows">${detailedRows(data, ed)}</template><script>${PAGINATE}</script>` : ''}
+${details ? `<template id="rows">${isFree(data) ? freeRows(data) : detailedRows(data, ed)}</template><script>${PAGINATE}</script>` : ''}
 </body>
 </html>`;
 }

@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 import { companyApi, salespersonsApi } from '../api';
 import { INITIAL, personMatcher } from '../pages/Company/teamData';
 import { splitList } from '../utils/helpers';
+import { activeSalespersons } from '../utils/salespersons';
 
 /**
- * Everyone who can be given a sale: the Salespersons list plus the Sales department of Company Team.
- * The same person in both (same email, else name, else a number only they have) shows once, with the details of both.
+ * Everyone who can be given a sale: the Salespersons list (without the hidden ones). What a record lacks is filled from
+ * the same person in Company Team (same email, else name, else a number only they have).
+ * Only when the list cannot be read or is empty, the Sales department of Company Team is used instead.
  * -> [{ name, nickname, designation, department, phone, whatsapp, email, empId }], sorted by name
  */
 export function useSalesPeople() {
@@ -19,7 +21,7 @@ export function useSalesPeople() {
         ]).then(([salespersons, team]) => {
             if (stale) return;
             const list = [];
-            for (const sp of Array.isArray(salespersons) ? salespersons : []) {
+            for (const sp of activeSalespersons(Array.isArray(salespersons) ? salespersons : [])) {
                 const p = {
                     name: sp.fullName, nickname: sp.nickname || '', designation: '', department: sp.department || 'Sales',
                     phone: sp.mobile || '', whatsapp: sp.whatsapp || '', email: sp.email || '', empId: sp.employeeId || ''
@@ -37,6 +39,7 @@ export function useSalesPeople() {
                     same.empId ||= m.empId || '';
                     continue;
                 }
+                if (salespersons?.length) continue; // not a salesperson now
                 list.push({ name: m.name, nickname: '', designation: m.designation || '', department: 'Sales', phone: m.phone || '', whatsapp: '', email: m.email || '', empId: m.empId || '' });
             }
             setPeople(list.filter((p) => p.name).sort((a, b) => a.name.localeCompare(b.name)));

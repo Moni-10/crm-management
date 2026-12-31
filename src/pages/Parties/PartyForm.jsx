@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { LocateFixed, Plus, Trash2 } from 'lucide-react';
 import { machinesApi, partiesApi } from '../../api';
+import { activeSalespersons } from '../../utils/salespersons';
 import BulkUploadModal from '../../components/bulk/BulkUploadModal';
 import ImportButtons from '../../components/bulk/ImportButtons';
 import { MultiInput, VisitingCardUpload, contactColumnGuesser, hasValue, isEmail, mergeList } from '../../components/contact/ContactInputs';
@@ -199,7 +200,7 @@ export default function PartyForm({ party: initialParty, salespersons, onClose, 
                     </Field>
                     <Field label="Assigned salesperson" required error={errors.assignedSalesperson} htmlFor="pf-sp">
                         <SearchSelect id="pf-sp" value={form.assignedSalesperson} onChange={(v) => setForm((f) => ({ ...f, assignedSalesperson: v }))} placeholder="Select a salesperson" searchPlaceholder="Search salespersons..."
-                            options={salespersons.map((s) => ({ value: s.id, label: s.fullName, sub: splitList(s.mobile)[0] }))} />
+                            options={activeSalespersons(salespersons, form.assignedSalesperson).map((s) => ({ value: s.id, label: s.fullName, sub: splitList(s.mobile)[0] }))} />
                     </Field>
                     <Field label="Status" htmlFor="pf-status">
                         <select id="pf-status" className="select" value={form.partyStatus} onChange={set('partyStatus')}>

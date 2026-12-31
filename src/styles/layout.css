@@ -425,6 +425,8 @@
 /* Colourful menu icons: each link has its own colour in a soft tile. */
 .nav-link .nav-icon { display: inline-grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 9px; background: color-mix(in srgb, var(--nav-c, #2563eb) 14%, transparent); color: var(--nav-c, #2563eb); font-style: normal; transition: background .15s, color .15s; }
 .nav-link .nav-icon svg { width: 17px; height: 17px; color: inherit; stroke: currentColor; }
+.nav-link .nav-icon:has(.excel-icon), .nav-link:hover .nav-icon:has(.excel-icon), .nav-link.active .nav-icon:has(.excel-icon) { background: transparent; }
+.nav-link .nav-icon .excel-icon { width: 28px; height: 28px; }
 .nav-link:hover .nav-icon { background: color-mix(in srgb, var(--nav-c, #2563eb) 22%, transparent); }
 .nav-link.active .nav-icon { background: var(--nav-c, #2563eb); color: #fff; }
 

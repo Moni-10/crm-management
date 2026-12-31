@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import DownloadMenu from '../../components/bulk/DownloadMenu';
 import { useLocation, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Eye, FileText, Pencil, Plus, Printer, Search, Share2, Trash2 } from 'lucide-react';
-import { companyApi, partiesApi, quotationsApi } from '../../api';
+import { ChevronLeft, ChevronRight, CopyPlus, Eye, FileText, LayoutList, Pencil, Plus, Printer, Search, Share2, Trash2 } from 'lucide-react';
+import { companyApi, partiesApi, quotationLibraryApi, quotationsApi } from '../../api';
 import ExportButton from '../../components/bulk/ExportButton';
 import BulkUploadModal from '../../components/bulk/BulkUploadModal';
 import { quotationTotals } from '../../components/quotation/quotationSheet';
@@ -12,6 +12,10 @@ import { Badge, EmptyState, ErrorState, Loading, PageHeader, SearchSelect, useCo
 import { QUOTATION_FORMATS, addFormatTexts, companyChange } from '../../config/quotationFormats';
 import ImportButtons from '../../components/bulk/ImportButtons';
 import WordQuotations from './WordQuotations';
+import FormatLibrary, { customerOf, sampleOf } from './FormatLibrary';
+import { applyLibrary, isFree, toFree } from '../../components/quotation/freeSheet';
+import { rowsToText } from '../../components/quotation/richText';
+import { categoryOf } from '../../config/quotationCategories';
 import FormatSelect from './FormatSelect';
 import { QUOTATION_COLUMNS, QUOTATION_ITEM_COLUMNS } from '../../config/columns';
 import { useLoad } from '../../hooks/useLoad';
@@ -110,6 +114,7 @@ export default function Quotations() {
     const [form, setForm] = useState(null); // { initial, editingId } while the form is open
     const [printing, setPrinting] = useState(null); // props of QuotationPrintView while the print screen is open
     const [showList, setShowList] = useState(false); // the page opens with a quotation's sheet; true = the table of all
+    const [library, setLibrary] = useState(null); // { quotation, use } while all formats are open; use(entry) puts one on the sheet
     const [showImport, setShowImport] = useState(null); // 'excel' or 'word' while the import is open
 
     const quotations = data?.quotations;
@@ -162,18 +167,79 @@ export default function Quotations() {
         }
     };
 
+    const openLibrary = (quotation, change, setDirty) => setLibrary({
+        current: quotation.quotationNumber,
+        use: async (entry) => {
+            const ok = !quotation.details || await confirm({ title: `Put "${entry.title}" on ${quotation.quotationNumber}?`, message: 'It replaces the text and prices on the sheet. The customer, number and date stay. Nothing is saved until you press Save.', confirmLabel: 'Use format' });
+            if (!ok) return;
+            change(applyLibrary(quotation, entry));
+            setDirty(true);
+            setLibrary(null);
+        }
+    });
+
+    // A copy with the next number and today's date, opened straight away.
+    const duplicate = async (quotation) => {
+        const { id, createdAt, updatedAt, createdBy, ...copy } = quotation; // eslint-disable-line no-unused-vars
+        try {
+            const created = await quotationsApi.create({ ...copy, quotationNumber: nextQuotationNumber(quotations), quotationDate: todayIso(), validityDate: '', status: 'Draft' });
+            showToast(`Copied as ${created.quotationNumber}`);
+            await reload({ silent: true });
+            openPrint(created);
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    };
+
+    const saveAsFormat = async (quotation) => {
+        const free = isFree(quotation) ? quotation : toFree(quotation);
+        const title = free.machineDetails[0].machineName;
+        try {
+            await quotationLibraryApi.create({
+                title, category: categoryOf(`${title} ${rowsToText(free.details.body).slice(0, 300)}`) || 'Other', body: free.details.body, amount: free.totalAmount,
+                customer: [quotation.companyName, quotation.partyName, quotation.address, quotation.mobile].filter(Boolean).join('\n'), source: `Saved from ${quotation.quotationNumber}`, position: 0
+            });
+            showToast(`Saved in All formats: ${title}`);
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    };
+
+    // Opens a format itself on the sheet; Save changes the format.
+    const editFormat = async (entry) => {
+        if (printing && !(await leaveSheet.current())) return;
+        setLibrary(null);
+        setPrinting({
+            data: sampleOf(entry),
+            title: `Format: ${entry.title}`,
+            onSave: async (changed) => {
+                try {
+                    const same = customerOf(entry);
+                    const customer = changed.companyName === same.companyName && changed.address === same.address ? entry.customer : [changed.companyName, changed.address].filter(Boolean).join('\n');
+                    await quotationLibraryApi.update({ id: entry.id, body: changed.details.body, amount: changed.totalAmount, customer });
+                    showToast('Format saved');
+                    return true;
+                } catch (err) {
+                    showToast(err.message, 'error');
+                    return false;
+                }
+            }
+        });
+    };
+
     // Opens the print screen. What is changed there is saved, or goes back into the open form (setInForm).
     const openPrint = (quotation, { download = false, setInForm } = {}) => {
         const base = { data: quotation, autoDownload: download };
+        if (!setInForm && canCreate(user, 'quotations')) Object.assign(base, { onDuplicate: duplicate, onSaveFormat: saveAsFormat });
         if (!setInForm) rememberOpen(quotation.id);
-        if (setInForm) setPrinting({ ...base, onChange: setInForm });
+        if (setInForm) setPrinting({ ...base, onChange: setInForm, onLibrary: openLibrary });
         else if (!canEdit(user, 'quotations', quotation)) setPrinting(base);
         else {
             setPrinting({
                 ...base,
                 onCompanyChange: (companyId) => changeCompany(quotation, companyId),
                 onSave: saveFromSheet,
-                onEdit: (current) => { setPrinting(null); setForm({ initial: current, editingId: quotation.id }); }
+                onLibrary: openLibrary
             });
         }
     };
@@ -232,6 +298,17 @@ export default function Quotations() {
         if (printing && !(await leaveSheet.current())) return;
         setPrinting(null);
         setForm({ initial: blankQuotation(quotations), editingId: null });
+    };
+
+    const newFromFormat = async (entry) => {
+        if (printing && !(await leaveSheet.current())) return;
+        setLibrary(null);
+        setPrinting(null);
+        // The bank details in the text show which of our companies it is from.
+        const plain = (text) => text.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const text = plain(rowsToText(entry.body));
+        const ours = companies.find((c) => text.includes(plain(c.name)));
+        setForm({ initial: applyLibrary({ ...blankQuotation(quotations), companyId: ours?.id || 1 }, entry), editingId: null });
     };
 
     const visible = useMemo(() => {
@@ -351,7 +428,7 @@ export default function Quotations() {
 
     return (
         <>
-            {printing && !form && (
+            {printing && !form && !printing.title && (
                 <div className="quote-nav">
                     <button type="button" className="icon-btn" onClick={() => switchTo(quotations[openIndex - 1])} disabled={openIndex <= 0} aria-label="Previous quotation" title="Previous quotation"><ChevronLeft /></button>
                     <SearchSelect className="quote-pick" value={printing.data.id} onChange={(id) => switchTo(quotations.find((q) => q.id === id))} aria-label="Choose a quotation" searchPlaceholder="Search by number, party or machine..."
@@ -365,7 +442,7 @@ export default function Quotations() {
                 </div>
             )}
             {printing && (
-                <QuotationPrintView key={printing.data.id || 'new'} {...printing} companies={companies} onClose={() => { setPrinting(null); if (!form) setShowList(true); }} leaveRef={leaveSheet} />
+                <QuotationPrintView key={printing.data.id || printing.title || 'new'} {...printing} companies={companies} onClose={() => { setPrinting(null); if (!form) setShowList(true); }} leaveRef={leaveSheet} />
             )}
 
             {/* Kept mounted (hidden) while printing so the unsaved form is still there when you come back. */}
@@ -388,6 +465,7 @@ export default function Quotations() {
             {!form && !printing && (showList || !quotations.length) && (
                 <div>
                     <PageHeader title="Quotations" subtitle={`${quotations.length} quotations`}>
+                        <button type="button" className="btn" onClick={() => setLibrary({})}><LayoutList /> All formats</button>
                         {canCreate(user, 'quotations') && canBulkUpload(user, 'quotations') && <ImportButtons onPick={setShowImport} />}
                         {canCreate(user, 'quotations') && (
                             <button type="button" className="btn btn-primary" onClick={() => setForm({ initial: blankQuotation(quotations), editingId: null })}>
@@ -446,7 +524,7 @@ export default function Quotations() {
                                     </thead>
                                     <tbody>
                                         {visible.map((q) => (
-                                            <tr key={q.id} className="opens" onClick={(e) => { if (!e.target.closest('button, a, select, input, .menu')) openPrint(q); }}>
+                                            <tr key={q.id} className="opens" onClick={(e) => { if (!e.target.closest('button, a, select, input, .menu, .combo-pop')) openPrint(q); }}>
                                                 <td data-label="Quote"><button type="button" className="quote-open" onClick={() => openPrint(q)} title="Open the quotation">{q.quotationNumber}</button></td>
                                                 <td data-label="Quotation from">
                                                     <select className="select issuer-select" value={q.companyId || 1} disabled={!canEdit(user, 'quotations', q)} onChange={(e) => changeCompany(q, Number(e.target.value))} aria-label={`Our company for ${q.quotationNumber}`}>
@@ -475,6 +553,7 @@ export default function Quotations() {
                                                             <Printer /> Print
                                                         </button>
                                                         <button type="button" className="icon-btn" onClick={() => openPrint(q)} title="Open the quotation" aria-label={`Open ${q.quotationNumber}`}><Eye /></button>
+                                                        {canCreate(user, 'quotations') && <button type="button" className="icon-btn" onClick={() => duplicate(q)} title="Make a copy" aria-label={`Make a copy of ${q.quotationNumber}`}><CopyPlus /></button>}
                                                         <ShareMenu quotation={q} companies={companies} onDownload={() => openPrint(q, { download: true })} />
                                                         {canEdit(user, 'quotations', q) && <button type="button" className="icon-btn" onClick={() => setForm({ initial: q, editingId: q.id })} aria-label={`Edit ${q.quotationNumber}`}><Pencil /></button>}
                                                         {canDelete(user, 'quotations') && <button type="button" className="icon-btn danger" onClick={() => remove(q)} aria-label={`Delete ${q.quotationNumber}`}><Trash2 /></button>}
@@ -490,6 +569,7 @@ export default function Quotations() {
                 </div>
             )}
 
+            {library && <FormatLibrary current={library.current || ''} onUse={library.use} onNew={newFromFormat} onEdit={editFormat} onClose={() => setLibrary(null)} />}
             {showImport === 'word' && (
                 <WordQuotations
                     columns={IMPORT_COLUMNS}

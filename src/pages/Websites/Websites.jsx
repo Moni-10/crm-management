@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import RecordView from '../../components/record/RecordView';
 import RecordShareMenu from '../../components/record/RecordShareMenu';
 import { useSearchParams } from 'react-router-dom';
+import { useLinkedSearch } from '../../hooks/useLinkedSearch';
 import { AppWindow, Eye, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { websitesApi } from '../../api';
 import { EmptyState, ErrorState, Field, Loading, Modal, PageHeader, useConfirm } from '../../components/ui';
@@ -80,6 +81,7 @@ export default function Websites() {
     const [searchParams] = useSearchParams();
     const { data: websites, loading, error, reload } = useLoad(() => websitesApi.list());
     const [query, setQuery] = useState(() => searchParams.get('q') || '');
+    useLinkedSearch(setQuery);
     const [editing, setEditing] = useState(null); // a website, or 'new'
     const [viewing, setViewing] = useState(null); // website whose details are open (read-only)
 

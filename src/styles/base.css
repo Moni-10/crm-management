@@ -150,6 +150,8 @@ table { border-collapse: collapse; width: 100%; }
 .table th button.sort:focus-visible { outline: 2px solid var(--focus); border-radius: 4px; }
 .table th button.sort svg { width: 14px; height: 14px; }
 .table .cell-main { font-weight: 600; }
+.table .cell-link { padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-weight: 600; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.table .cell-link:hover { text-decoration: underline; }
 .table .cell-sub { font-size: 12.5px; color: var(--text-3); }
 
 /* Excel-style filters (components/filters): bold capital headings, search box per column, active filter chips. */
@@ -190,6 +192,11 @@ table { border-collapse: collapse; width: 100%; }
     .table-wrap:has(> table > thead.filter-head) th.actions,
     .table-wrap:has(> table > thead.filter-head) tbody tr:hover .actions { background: var(--surface-2); }
 }
+
+/* Old / New Party Data */
+.full-rows td { padding-top: 9px; padding-bottom: 9px; }
+@media (min-width: 701px) { .full-rows td { max-width: 260px; } }
+.full-rows .file-cell { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-3); }
 
 /* Spreadsheet grid (Calling Data): Excel-like gridlines, sticky header, sticky S.No + Party Name + Actions. */
 .sheet-wrap {
@@ -301,7 +308,7 @@ table { border-collapse: collapse; width: 100%; }
 
 /* ---------- Modal ---------- */
 .modal-backdrop {
-    position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 24px;
+    position: fixed; inset: 0; z-index: 1150; display: flex; align-items: center; justify-content: center; padding: 24px;
     background: var(--overlay); animation: fade-in 0.15s var(--ease);
 }
 .modal {
@@ -311,6 +318,8 @@ table { border-collapse: collapse; width: 100%; }
 }
 .modal.lg { max-width: 820px; }
 .modal.sm { max-width: 440px; }
+.modal.full { max-width: min(1500px, 97vw); height: 94vh; max-height: 94vh; }
+.modal.full > .modal-body { flex: 1; min-height: 0; padding: 16px 20px; }
 .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 24px; border-bottom: 1px solid var(--border); }
 .modal-head h2 { font-size: 18px; }
 .modal-body { padding: 24px; overflow-y: auto; }
@@ -414,6 +423,7 @@ table { border-collapse: collapse; width: 100%; }
 .combo-search .input { padding-left: 36px; min-height: 38px; }
 .combo-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
 .combo-option { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 10px; border-radius: 8px; font-size: 14px; cursor: pointer; color: var(--text); }
+.combo-group { padding: 10px 10px 4px; font-size: 13px; font-weight: 700; color: var(--text-2); }
 .combo-option.active { background: var(--surface-3); }
 .combo-option[aria-selected='true'] { color: var(--primary); font-weight: 600; }
 .combo-option.is-empty { color: var(--text-2); }

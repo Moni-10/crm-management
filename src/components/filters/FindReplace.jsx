@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Replace, X } from 'lucide-react';
 
 // Excel-style Find & Replace for tables whose rows are loaded in the browser.
-// (Previous Data has its own, run on the server: src/pages/ImportedData/BulkEditModal.jsx.)
+// (Old/New Party Data has its own, run on the server: src/pages/ImportedData/BulkEditModal.jsx.)
 //
 //   rows     - the rows shown now (after search + column filters); only these are changed
 //   columns  - [{ key, label, when? }] columns that can be changed (stored text, not calculated values);

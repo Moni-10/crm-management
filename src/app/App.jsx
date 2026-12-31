@@ -11,6 +11,7 @@ import Backup from '../pages/Backup/Backup';
 import Calendar from '../pages/Calendar/Calendar';
 import CallingDetails from '../pages/CallingDetails/CallingDetails';
 import ImportedData from '../pages/ImportedData/ImportedData';
+import { importedDataApi, newPartyDataApi } from '../api';
 import CompanyTeam from '../pages/Company/CompanyTeam';
 import CompanyProfile from '../pages/Company/CompanyProfile';
 import OurWebsites from '../pages/Company/OurWebsites';
@@ -22,6 +23,7 @@ import Parties from '../pages/Parties/Parties';
 import PartyDetail from '../pages/PartyDetail/PartyDetail';
 import PartyVisits from '../pages/PartyVisits/PartyVisits';
 import Quotations from '../pages/Quotations/Quotations';
+import PriceLists from '../pages/PriceLists/PriceLists';
 import Reports from '../pages/Reports/Reports';
 import Salespersons from '../pages/Salespersons/Salespersons';
 import SalespersonDetail from '../pages/Salespersons/SalespersonDetail';
@@ -87,12 +89,14 @@ function AppRoutes() {
                         <Route path="parties/:id" element={<Section name="parties"><PartyDetail /></Section>} />
                         <Route path="party-visits" element={<Section name="visits"><PartyVisits /></Section>} />
                         <Route path="quotations" element={<Section name="quotations"><Quotations /></Section>} />
+                        <Route path="price-lists" element={<Section name="quotations"><PriceLists /></Section>} />
                         <Route path="machines" element={<Section name="parties"><Machines /></Section>} />
                         <Route path="calling-details" element={<Section name="calls"><CallingDetails /></Section>} />
                         <Route path="website-enquiries" element={<Section name="enquiries"><WebsiteEnquiries /></Section>} />
                         <Route path="websites" element={<Section name="websites"><Websites /></Section>} />
                         <Route path="visiting-cards" element={<Section name="cards"><VisitingCards /></Section>} />
-                        <Route path="imported-data" element={<Section name="importedData"><ImportedData /></Section>} />
+                        <Route path="new-party-data" element={<Section name="importedData"><ImportedData key="new" api={newPartyDataApi} title="New Party Data" fileBase="new-party-data" ownFile="New Party Data" /></Section>} />
+                        <Route path="imported-data" element={<Section name="importedData"><ImportedData key="old" api={importedDataApi} title="Old Party Data" fileBase="old-party-data" ownFile="Old Party Data" /></Section>} />
                         <Route path="calendar" element={<Section name="events"><Calendar /></Section>} />
                         <Route path="followups" element={<Section name="events"><FollowUps /></Section>} />
                         <Route path="reports" element={<Section name="reports"><Reports /></Section>} />

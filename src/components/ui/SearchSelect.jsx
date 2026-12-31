@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Check, Search } from 'lucide-react';
 
 const POPOVER_MAX_H = 320;
@@ -8,14 +8,17 @@ const SEARCH_FROM = 6; // lists shorter than this skip the search box
  * Dropdown with a search box, for long lists (parties, salespersons, cities...).
  *   value        - selected value ('' = nothing)
  *   onChange     - (value) => void
- *   options      - [{ value, label, sub? }]   `sub` is a smaller second line used for searching too
+ *   options      - [{ value, label, sub?, group? }]   `sub` is a smaller second line used for searching too,
+ *                  `group` a heading above the first option that has it
  *   emptyLabel   - when set, adds a first option with value '' (e.g. "All cities", "In stock (no party)")
  *   placeholder  - shown when nothing is selected and there is no emptyLabel
+ *   openDown     - always opens below the field; the page moves up a little when there is no room
+ *   listWidth    - smallest width of the list in pixels
  * Keyboard: type to filter, Up/Down to move, Enter to choose, Esc to close.
  */
 export default function SearchSelect({
     id, value, onChange, options, emptyLabel, placeholder = 'Select', searchPlaceholder = 'Search...',
-    className = '', disabled = false, 'aria-label': ariaLabel
+    className = '', disabled = false, openDown = false, listWidth = 240, 'aria-label': ariaLabel
 }) {
     const listId = useId();
     const triggerRef = useRef(null);
@@ -29,7 +32,7 @@ export default function SearchSelect({
     const items = useMemo(() => {
         const words = query.toLowerCase().split(/\s+/).filter(Boolean);
         const matches = options.filter((o) => {
-            const haystack = `${o.label} ${o.sub || ''}`.toLowerCase();
+            const haystack = `${o.label} ${o.sub || ''} ${o.group || ''}`.toLowerCase();
             return words.every((w) => haystack.includes(w));
         });
         const empty = emptyLabel !== undefined && words.length === 0 ? [{ value: '', label: emptyLabel, isEmpty: true }] : [];
@@ -43,7 +46,7 @@ export default function SearchSelect({
     const place = () => {
         const rect = triggerRef.current?.getBoundingClientRect();
         if (!rect) return;
-        const width = Math.max(rect.width, 240);
+        const width = Math.min(Math.max(rect.width, listWidth), window.innerWidth - 16);
         const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
         const below = window.innerHeight - rect.bottom;
         const openUp = below < 220 && rect.top > below;
@@ -53,8 +56,10 @@ export default function SearchSelect({
     };
 
     useLayoutEffect(() => {
-        if (open) place();
-    }, [open]);
+        if (!open) return;
+        if (openDown && window.innerHeight - triggerRef.current.getBoundingClientRect().bottom < POPOVER_MAX_H + 16) triggerRef.current.scrollIntoView({ block: 'center', behavior: 'instant' });
+        place();
+    }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => {
         if (!open) return undefined;
@@ -157,8 +162,9 @@ export default function SearchSelect({
                     <ul id={listId} role="listbox" className="combo-list">
                         {items.length === 0 && <li className="combo-none">Nothing matches “{query}”</li>}
                         {items.map((option, index) => (
+                            <Fragment key={`${option.value}-${index}`}>
+                            {option.group && option.group !== items[index - 1]?.group && <li className="combo-group" role="presentation">{option.group}</li>}
                             <li
-                                key={`${option.value}-${index}`}
                                 role="option"
                                 aria-selected={option.value === value}
                                 data-active={index === active}
@@ -173,6 +179,7 @@ export default function SearchSelect({
                                 </span>
                                 {option.value === value && <Check aria-hidden="true" />}
                             </li>
+                            </Fragment>
                         ))}
                     </ul>
                 </div>

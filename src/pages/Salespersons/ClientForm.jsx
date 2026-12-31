@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CalendarPlus, Pencil, Save, Trash2 } from 'lucide-react';
 import { callsApi } from '../../api';
+import { activeSalespersons } from '../../utils/salespersons';
 import { MultiInput, PriceImagesUpload, VisitDatesInput, VisitList, VisitingCardUpload, hasValue, isEmail, mergeList, sortVisits } from '../../components/contact/ContactInputs';
 import { Field, Modal, SearchSelect } from '../../components/ui';
 import { digitsOnly, formatDate, joinList, showToast, splitList, todayIso } from '../../utils/helpers';
@@ -32,16 +33,20 @@ const toForm = (record) => {
  *   onSaved({ keepOpen })  - after every save or Excel upload (refresh the list)
  *   onDelete(client)       - optional; asks for confirmation itself, resolves true when deleted
  *   salesperson            - the salesperson the client is saved under; leave it out and pass
+ *   store                  - { create(payload), update(payload), hint, note } saves somewhere else than Calling Data
+ *                            (Old and New Party Data, Website Enquiry); both resolve to the saved record. Optional:
+ *                            start (values of a new record), title and editTitle, check(form) -> { field: error }
+ *                            instead of the required fields, extra(form, change) = more fields in the Call section
  *   salespersons           - [{ fullName }] to show an "Assigned salesperson" choice instead (Parties page)
  */
-export default function ClientForm({ client, salesperson, salespersons, onClose, onSaved, onDelete }) {
+export default function ClientForm({ client, salesperson, salespersons, onClose, onSaved, onDelete, store = null }) {
     const [saved, setSaved] = useState(client?.id ? client : null); // the client as stored
     const choosing = !salesperson; // the salesperson is picked in the form
     const [assigned, setAssigned] = useState(client?.handledBy || '');
     const spName = salesperson?.fullName || assigned;
     const [viewing, setViewing] = useState(false); // saved and not being edited: fields locked
     const editing = Boolean(saved?.id);
-    const [form, setForm] = useState(() => toForm(client));
+    const [form, setForm] = useState(() => toForm(client || store?.start));
     const [errors, setErrors] = useState({});
     const [busy, setBusy] = useState(false);
 
@@ -51,7 +56,7 @@ export default function ClientForm({ client, salesperson, salespersons, onClose,
     const firstNumber = digitsOnly(splitList(joinList(form.mobileNumber))[0] || splitList(joinList(form.whatsappNumber))[0]).slice(-10);
     const nameKey = String(form.partyName || '').trim().toLowerCase();
     useEffect(() => {
-        if (editing || (firstNumber.length < 10 && nameKey.length < 3)) { setExisting(null); return undefined; }
+        if (store || editing || (firstNumber.length < 10 && nameKey.length < 3)) { setExisting(null); return undefined; }
         let stale = false;
         const timer = setTimeout(async () => {
             try {
@@ -68,7 +73,7 @@ export default function ClientForm({ client, salesperson, salespersons, onClose,
             }
         }, 600);
         return () => { stale = true; clearTimeout(timer); };
-    }, [editing, firstNumber, nameKey]);
+    }, [store, editing, firstNumber, nameKey]);
 
     // Opens the saved party with today's visit added (and anything new typed here merged in).
     const addVisitToExisting = () => {
@@ -131,12 +136,15 @@ export default function ClientForm({ client, salesperson, salespersons, onClose,
         event.preventDefault();
         if (viewing) return;
         const next = {};
-        if (!form.partyName.trim()) next.partyName = 'Enter the company name';
-        if (choosing && !assigned) next.assigned = 'Choose the salesperson';
-        if (!filled(form.mobileNumber) && !filled(form.whatsappNumber) && !filled(form.email)) {
+        const oldRow = store && editing; // rows from Excel often have no company name or salesperson
+        if (store?.check) Object.assign(next, store.check(form));
+        const strict = !oldRow && !store?.check;
+        if (strict && !form.partyName.trim()) next.partyName = 'Enter the company name';
+        if (choosing && !assigned && strict) next.assigned = 'Choose the salesperson';
+        if (strict && !filled(form.mobileNumber) && !filled(form.whatsappNumber) && !filled(form.email)) {
             next.mobileNumber = 'Add at least a mobile, WhatsApp or email';
         }
-        const badEmail = form.email.find((e) => e.trim() && !isEmail(e));
+        const badEmail = form.email.find((e) => e.trim() && !isEmail(e) && !(oldRow && splitList(saved.email).includes(e)));
         if (badEmail) next.email = `Not a valid email: ${badEmail}`;
         setErrors(next);
         if (Object.keys(next).length) return;
@@ -147,8 +155,9 @@ export default function ClientForm({ client, salesperson, salespersons, onClose,
             const payload = { ...form, handledBy: choosing ? assigned : saved?.handledBy || salesperson.fullName };
             for (const key of LIST_KEYS) payload[key] = joinList(form[key]);
             payload.visitDate = joinList(sortVisits(form.visitDate)); // oldest first: 1st visit, 2nd visit, …
-            const record = editing ? await callsApi.update({ ...payload, id: saved.id }) : await callsApi.create(payload);
-            showToast(editing ? 'Client updated' : `Client added for ${payload.handledBy}`);
+            const { create, update } = store || callsApi;
+            const record = editing ? await update({ ...payload, id: saved.id }) : await create(payload);
+            showToast(editing ? (store?.saved || 'Client updated') : store ? (store.added || 'Party added') : `Client added for ${payload.handledBy}`);
             setSaved(record);
             setForm(toForm(record));
             setViewing(true);
@@ -165,9 +174,9 @@ export default function ClientForm({ client, salesperson, salespersons, onClose,
         <Modal
             as="form"
             size="lg"
-            title={viewing ? `Client — ${saved.partyName}`
-                : editing ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Pencil size={18} /> Edit client — {saved.partyName}</span>
-                    : choosing ? 'Add party' : `Add client for ${spName}`}
+            title={viewing ? `Client — ${saved.partyName || saved.contactPerson || saved.mobileNumber}`
+                : editing ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Pencil size={18} /> {store?.editTitle || 'Edit client'} — {saved.partyName || saved.contactPerson || saved.mobileNumber}</span>
+                    : choosing ? (store?.title || 'Add party') : `Add client for ${spName}`}
             onClose={onClose}
             onSubmit={submit}
             footer={(
@@ -212,19 +221,19 @@ export default function ClientForm({ client, salesperson, salespersons, onClose,
             <h4 className="client-form-section">Client</h4>
             <div className="form-grid">
                 {choosing && (
-                    <Field label="Assigned salesperson" required error={errors.assigned} htmlFor="cl-assigned" className="span-2" hint="The party is saved as this salesperson's client and shows on their page.">
+                    <Field label="Assigned salesperson" required={!store?.check} error={errors.assigned} htmlFor="cl-assigned" className="span-2" hint={store ? store.hint : "The party is saved as this salesperson's client and shows on their page."}>
                         <SearchSelect
                             id="cl-assigned"
                             value={assigned}
                             onChange={(v) => { setAssigned(v); setErrors((e) => ({ ...e, assigned: undefined })); }}
-                            options={[...new Set([...(salespersons || []).map((sp) => sp.fullName), assigned].filter(Boolean))].map((name) => ({ value: name, label: name }))}
+                            options={[...new Set([...activeSalespersons(salespersons).map((sp) => sp.fullName), assigned].filter(Boolean))].map((name) => ({ value: name, label: name }))}
                             placeholder="Select a salesperson"
                             searchPlaceholder="Search salesperson..."
                             aria-label="Assigned salesperson"
                         />
                     </Field>
                 )}
-                <Field label="Company name" required error={errors.partyName} htmlFor="cl-party">
+                <Field label="Company name" required={!store?.check} error={errors.partyName} htmlFor="cl-party">
                     <input id="cl-party" className="input" value={form.partyName} onChange={set('partyName')} placeholder="e.g. Shree Packaging" />
                 </Field>
                 <Field label="Nick name" htmlFor="cl-nick">
@@ -271,12 +280,13 @@ export default function ClientForm({ client, salesperson, salespersons, onClose,
 
             <h4 className="client-form-section">Call</h4>
             <div className="form-grid">
-                <Field label="Call date" htmlFor="cl-date">
+                <Field label="Call date" htmlFor="cl-date" hint={saved?.hints?.callDate}>
                     <input id="cl-date" className="input" type="date" value={form.callDate} onChange={set('callDate')} />
                 </Field>
-                <Field label="Party visits" htmlFor="cl-visit" hint="Party came again? Press Add visit.">
+                <Field label="Party visits" htmlFor="cl-visit" hint={saved?.hints?.visitDate || 'Party came again? Press Add visit.'}>
                     {viewing ? <VisitList value={form.visitDate} formatDate={formatDate} /> : <VisitDatesInput id="cl-visit" values={form.visitDate} onChange={set('visitDate')} today={todayIso()} />}
                 </Field>
+                {store?.extra?.(form, (patch) => setForm((f) => ({ ...f, ...patch })))}
                 <Field label="Notes" htmlFor="cl-notes" className="span-2">
                     <textarea id="cl-notes" className="textarea" value={form.notes} onChange={set('notes')} placeholder="What did the client ask for? Price, delivery, follow-up date…" />
                 </Field>
@@ -286,7 +296,7 @@ export default function ClientForm({ client, salesperson, salespersons, onClose,
                 <PriceImagesUpload hint="Image, PDF, Excel, Word or any other file (8 MB each). It is only shown, not read." values={form.priceImages} onChange={(list) => setForm((f) => ({ ...f, priceImages: list }))} />
             </div>
             </fieldset>
-            {spName && <p className="client-form-note">Saved under <b>{spName}</b>.</p>}
+            {store ? <p className="client-form-note">{store.note}</p> : spName && <p className="client-form-note">Saved under <b>{spName}</b>.</p>}
         </Modal>
         </>
     );

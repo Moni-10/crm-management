@@ -16,6 +16,8 @@ router.get('/', async (req, res, next) => {
             names.map((name) => (term && can(req.user, sectionOf(name), 'view') ? resources[name].search(term, limit) : []))
         );
         names.forEach((name, i) => { results[name] = lists[i]; });
+        // The results only show text: without the card photos the answer is small and quick.
+        results.cards = (results.cards || []).map(({ frontImage: _front, backImage: _back, ...card }) => card);
         res.json(results);
     } catch (error) {
         next(error);

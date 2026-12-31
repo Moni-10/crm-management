@@ -7,7 +7,7 @@ export const isWordFile = (file) => /\.(docx|docm|dotx|dotm|doc|dot)$/i.test(fil
 const NUMBER_ONLY = /^\(?\w{1,2}[.)]*\)?$/;
 
 // A table row inside the running text: short cells stay on one line, long ones become paragraphs.
-function rowText(cells) {
+export function rowText(cells) {
     const filled = cells.map((c) => c.trim()).filter(Boolean);
     if (filled.length > 1 && filled.every((c) => !c.includes('\n') && c.length < 80)) {
         const rest = NUMBER_ONLY.test(filled[0]) ? filled.slice(1) : filled;

@@ -1,9 +1,12 @@
 import { pool } from '../db/pool.js';
 
-// Search over the imported Excel rows ("Previous Data").
+// Search over the imported Excel rows. Old Party Data and New Party Data work the same way, each with its
+// own table: `table` below is always one of IMPORT_TABLES, never user input.
 // Scanning hundreds of thousands of JSON rows in MySQL takes several seconds per search, so every
 // sheet is kept in memory after its first use. MySQL stays the source of truth: call forgetSheet()
 // after changing a sheet's rows and the next search reads that sheet again.
+
+export const IMPORT_TABLES = { old: 'imported_data', new: 'new_party_data' };
 
 // ---- Excel-style column filters ---------------------------------------------
 // filters: { "<column>": { op, value, values: [], excluded: [] } }
@@ -28,19 +31,47 @@ const NUM_OPS = {
 const NUMBER_RE = /^-?\d+(\.\d+)?$/;
 
 // The same column is named differently in some sheets; keep in sync with src/pages/ImportedData/columns.js.
-const COLUMN_ALIASES = { 'S.NO.': 'sno.', DATE: 'date', MACHINES: 'machine' };
-const columnOf = (key) => (Object.hasOwn(COLUMN_ALIASES, key) ? COLUMN_ALIASES[key] : key);
+const NAMES = {
+    'sno.': ['sno', 'srno', 'serialno'],
+    date: ['date'],
+    machine: ['machine', 'machines', 'machinename', 'machinerequired'],
+    LOCATION: ['location', 'city'],
+    COMING: ['coming', 'salesperson', 'salespersonname', 'handledby', 'assignedto'],
+    'CONTACT ': ['contact', 'contactno', 'contactnumber', 'mobile', 'mobileno', 'mobilenumber', 'phone', 'phoneno', 'phonenumber'],
+    'EMAIL ID ': ['emailid', 'email'],
+    Company: ['company', 'companyname', 'partyname'],
+    'Client Name': ['clientname', 'contactperson', 'name']
+};
+const COLUMN_OF = new Map(Object.entries(NAMES).flatMap(([column, names]) => names.map((name) => [name, column])));
+const known = new Map(); // heading as written -> its column, so each is worked out once
+const aliasOf = (key) => {
+    if (!known.has(key)) known.set(key, COLUMN_OF.get(key.toLowerCase().replace(/[^a-z0-9]/g, '')));
+    return known.get(key);
+};
+// The key a row uses for a column. A sheet with two such headings ("Mobile" and "Phone") keeps both columns:
+// the first is the known column, the other stays under its own name.
+const keyIn = (data, column) => (column in data ? column : Object.keys(data).find((k) => aliasOf(k) === column) ?? column);
+const columnOf = (key, data) => {
+    const column = aliasOf(key);
+    return column && column !== key && keyIn(data, column) === key ? column : key;
+};
+const cellOf = (sheet, row, column) => {
+    const key = sheet.keys.get(column);
+    if (key === undefined) return '';
+    return row.data[key in row.data ? key : keyIn(row.data, column)];
+};
 
 // Excel cells often carry line breaks, tabs or non-breaking spaces; treat them all as plain spaces.
 const clean = (v) => (v == null ? '' : String(v).replace(/[ \t\r\n]/g, ' ').trim());
 const fold = (v) => clean(v).toLowerCase();
 
-const sheets = new Map(); // sheet name -> Promise<{ rows, keys, columns }>
+// table -> Map(sheet name -> Promise<{ rows, keys, columns }>)
+const sheetsOf = Object.fromEntries(Object.values(IMPORT_TABLES).map((table) => [table, new Map()]));
 
 // One pass over the table: far quicker than using the sheet index, which looks up every row separately.
-async function readSheets(names) {
+async function readSheets(table, names) {
     const [found] = await pool.query(
-        'SELECT id, sheet_name, `row_number`, data FROM imported_data IGNORE INDEX (idx_sheet) WHERE sheet_name IN (?)',
+        `SELECT id, sheet_name, \`row_number\`, data FROM ${table} IGNORE INDEX (idx_sheet) WHERE sheet_name IN (?)`,
         [names]
     );
     const bySheet = new Map(names.map((name) => [name, []]));
@@ -56,7 +87,7 @@ function prepareSheet(name, found) {
         const data = typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
         const cells = [];
         for (const [key, value] of Object.entries(data)) {
-            const column = columnOf(key);
+            const column = columnOf(key, data);
             if (!keys.has(column)) keys.set(column, key);
             const text = fold(value);
             if (text) {
@@ -71,18 +102,19 @@ function prepareSheet(name, found) {
     return { rows, keys, columns };
 }
 
-export function forgetSheet(name) {
-    sheets.delete(name);
+export function forgetSheet(table, name) {
+    sheetsOf[table].delete(name);
 }
 
-async function loadSheets() {
-    const [found] = await pool.query('SELECT DISTINCT sheet_name FROM imported_data ORDER BY sheet_name DESC');
+async function loadSheets(table) {
+    const sheets = sheetsOf[table];
+    const [found] = await pool.query(`SELECT DISTINCT sheet_name FROM ${table} ORDER BY sheet_name DESC`);
     const names = found.map((r) => r.sheet_name);
     for (const name of sheets.keys()) if (!names.includes(name)) sheets.delete(name);
 
     const missing = names.filter((name) => !sheets.has(name));
     if (missing.length > 0) {
-        const reading = readSheets(missing);
+        const reading = readSheets(table, missing);
         for (const name of missing) {
             const sheet = reading.then((read) => read.get(name));
             sheets.set(name, sheet);
@@ -133,7 +165,7 @@ function matchingRows(sheet, words, tests) {
     return sheet.rows.filter((row) =>
         words.every((word) => row.text.includes(word)) &&
         tests.every(({ column, checks }) => {
-            const cell = fold(row.data[sheet.keys.get(column)]);
+            const cell = fold(cellOf(sheet, row, column));
             return checks.every((check) => check(cell));
         }));
 }
@@ -141,8 +173,8 @@ function matchingRows(sheet, words, tests) {
 // Every word must appear somewhere in the row; part of a word, a number or an email is enough.
 const wordsOf = (q) => fold(q).split(/\s+/).filter(Boolean);
 
-export async function searchImportedData({ q, sheetName, filters, page, pageSize }) {
-    const all = await loadSheets();
+export async function searchImportedData(table, { q, sheetName, filters, page, pageSize }) {
+    const all = await loadSheets(table);
     const words = wordsOf(q);
     const tests = buildTests(filters);
 
@@ -169,17 +201,16 @@ export async function searchImportedData({ q, sheetName, filters, page, pageSize
 
 // Unique values of one column (Excel's checkbox list), honouring the search, sheet and
 // every other column's filter.
-export async function distinctValues({ q, sheetName, filters, column, search, limit }) {
+export async function distinctValues(table, { q, sheetName, filters, column, search, limit, top }) {
     const words = wordsOf(q);
     const tests = buildTests(filters, column);
     const wanted = fold(search);
 
     const counts = new Map(); // lower-case value -> { value, count }
-    for (const sheet of await loadSheets()) {
+    for (const sheet of await loadSheets(table)) {
         if (sheetName && sheet.name !== sheetName) continue;
-        const key = sheet.keys.get(column);
         for (const row of matchingRows(sheet, words, tests)) {
-            const value = clean(row.data[key]);
+            const value = clean(cellOf(sheet, row, column));
             const folded = value.toLowerCase();
             if (wanted && !folded.includes(wanted)) continue;
             const seen = counts.get(folded);
@@ -188,6 +219,8 @@ export async function distinctValues({ q, sheetName, filters, column, search, li
         }
     }
 
+    // `top`: the most used values instead of the alphabetical list
+    if (top) return { values: [...counts.values()].filter((v) => v.value).sort((a, b) => b.count - a.count).slice(0, top) };
     const sorted = [...counts.keys()].sort(); // '' (blanks) comes first
     return { values: sorted.slice(0, limit).map((k) => counts.get(k)), truncated: sorted.length > limit };
 }
@@ -215,7 +248,7 @@ function cellChanger({ mode, find, value, matchCase, wholeCell }) {
     return (old) => old.replace(pattern, () => newValue);
 }
 
-export async function bulkUpdateImportedData({ q, sheetName, filters, ids, cells, column, mode, find, value, matchCase, wholeCell, dryRun }) {
+export async function bulkUpdateImportedData(table, { q, sheetName, filters, ids, cells, column, mode, find, value, matchCase, wholeCell, dryRun }) {
     const words = wordsOf(q);
     const tests = buildTests(filters || {});
     const change = cellChanger({ mode, find, value, matchCase, wholeCell });
@@ -232,11 +265,14 @@ export async function bulkUpdateImportedData({ q, sheetName, filters, ids, cells
     const changes = [];
     const touched = new Set();
     let changedCells = 0;
-    for (const sheet of await loadSheets()) {
+    for (const sheet of await loadSheets(table)) {
         if (sheetName && !onlyRows && sheet.name !== sheetName) continue;
-        const keyOf = (c) => sheet.keys.get(c) ?? c;
         const rows = onlyRows ? sheet.rows.filter((r) => onlyRows.has(r.id)) : matchingRows(sheet, words, tests);
         for (const row of rows) {
+            const keyOf = (c) => {
+                const key = sheet.keys.get(c) ?? c;
+                return key in row.data ? key : keyIn(row.data, c);
+            };
             const keys = cellColumns.size > 0
                 ? [...cellColumns.get(row.id)].map(keyOf)
                 : column === '*' ? Object.keys(row.data) : [keyOf(column)];
@@ -271,7 +307,7 @@ export async function bulkUpdateImportedData({ q, sheetName, filters, ids, cells
                 batch.map((c) => c.id)
             ];
             await conn.query(
-                `UPDATE imported_data SET data = CASE id ${dataCase} END, search_text = CASE id ${dataCase} END, updated_at = ? WHERE id IN (?)`,
+                `UPDATE ${table} SET data = CASE id ${dataCase} END, search_text = CASE id ${dataCase} END, updated_at = ? WHERE id IN (?)`,
                 params
             );
         }
@@ -281,10 +317,11 @@ export async function bulkUpdateImportedData({ q, sheetName, filters, ids, cells
         throw error;
     } finally {
         conn.release();
-        touched.forEach(forgetSheet);
+        touched.forEach((name) => forgetSheet(table, name));
     }
     return { changed: changedCells, rows: changes.length };
 }
 
 // Read everything once at startup so the first search is quick too.
-export const warmImportedData = () => loadSheets().catch((error) => console.error('Could not preload the imported data:', error.message));
+export const warmImportedData = () => Promise.all(Object.values(IMPORT_TABLES).map(loadSheets))
+    .catch((error) => console.error('Could not preload the imported data:', error.message));

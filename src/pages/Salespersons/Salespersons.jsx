@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Briefcase, ImagePlus, Mail, MessageCircle, Pencil, Phone, PhoneCall, Plus, Printer, Search, Share2, Trash2, Users } from 'lucide-react';
 import { partiesApi, salespersonsApi } from '../../api';
+import { activeSalespersons } from '../../utils/salespersons';
 import BulkUploadModal from '../../components/bulk/BulkUploadModal';
 import ImportButtons from '../../components/bulk/ImportButtons';
 import ExportButton from '../../components/bulk/ExportButton';
@@ -28,7 +29,7 @@ function SalespersonForm({ person, salespersons = [], onClose, onSaved }) {
         return { ...start, teamLead: start.teamLead || '', sortOrder: start.sortOrder ?? '' };
     });
     // Who this person can work under: anyone else who is not already in a team themselves.
-    const leads = salespersons.filter((s) => s.id !== person?.id && !s.teamLead);
+    const leads = activeSalespersons(salespersons, form.teamLead).filter((s) => s.id !== person?.id && !s.teamLead);
     const [errors, setErrors] = useState({});
     const [busy, setBusy] = useState(false);
     const set = (key) => (event) => setForm((f) => ({ ...f, [key]: Array.isArray(event) ? event : event.target.value }));
@@ -115,7 +116,7 @@ function SalespersonForm({ person, salespersons = [], onClose, onSaved }) {
                 </Field>
                 <label className="span-2" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
                     <input type="checkbox" checked={!form.hidden} onChange={(e) => setForm((f) => ({ ...f, hidden: e.target.checked ? 0 : 1 }))} />
-                    Show a card on the Salespersons page
+                    Works as a salesperson now (shown on this page and in the lists to choose from)
                 </label>
                 <Field label="Employee ID" htmlFor="sp-emp" hint={form.employeeId ? 'Fixed; it cannot be changed.' : 'Given automatically when saved.'}><input id="sp-emp" className="input" value={form.employeeId || 'Auto'} readOnly disabled /></Field>
                 <div className="field span-2">
@@ -169,10 +170,11 @@ export default function Salespersons() {
     const visible = useMemo(() => {
         const words = query.toLowerCase().split(/\s+/).filter(Boolean);
         return (data?.salespersons || []).filter((s) => {
+            if (s.hidden && !showHidden) return false;
             const haystack = [s.fullName, s.nickname, s.mobile, s.email, s.department, s.employeeId].join(' ').toLowerCase();
             return words.every((w) => haystack.includes(w));
         });
-    }, [data, query]);
+    }, [data, query, showHidden]);
 
     // Cards: one per person who is not in someone's team; team members show inside their lead's card.
     // A card also shows when the search finds one of its team members.
@@ -183,7 +185,8 @@ export default function Salespersons() {
             && (shown.has(s.id) || (data?.salespersons || []).some((m) => m.teamLead === s.id && shown.has(m.id))));
     }, [data, visible, byId, showHidden]);
     const hiddenCount = (data?.salespersons || []).filter((s) => s.hidden && !(s.teamLead && byId.get(s.teamLead))).length;
-    const teamOf = (s) => (data?.salespersons || []).filter((m) => m.teamLead === s.id);
+    const teamOf = (s) => (data?.salespersons || []).filter((m) => m.teamLead === s.id && (showHidden || !m.hidden));
+    const active = activeSalespersons(data?.salespersons);
 
     const remove = async (person) => {
         const count = partyCounts.get(person.id) || 0;
@@ -238,7 +241,7 @@ export default function Salespersons() {
 
     return (
         <div>
-            <PageHeader title="Salespersons" subtitle={salespersons ? `${salespersons.length} on the team` : ''}>
+            <PageHeader title="Salespersons" subtitle={salespersons ? `${active.length} on the team` : ''}>
                 {canBulkUpload(user, 'salespersons') && <ImportButtons onPick={setShowBulk} />}
                 {canCreate(user, 'salespersons') && <button type="button" className="btn btn-primary" onClick={() => setFormPerson(true)}><Plus /> Add salesperson</button>}
                 <DownloadMenu base={csvName.replace(/\.csv$/, '')} title="Salespersons" headers={headers} getRows={toRows} disabled={nothingShown} />
@@ -249,9 +252,9 @@ export default function Salespersons() {
             </PageHeader>
 
             <section className="sales-team-roster">
-                <div className="sales-roster-head"><Users /><div><h2>Sales Department</h2><p>{(salespersons || []).length} team members</p></div></div>
+                <div className="sales-roster-head"><Users /><div><h2>Sales Department</h2><p>{active.length} team members</p></div></div>
                 <div className="sales-name-list">
-                    {(salespersons || []).map((s) => {
+                    {active.map((s) => {
                         const lead = s.teamLead && byId.get(s.teamLead);
                         return <span key={s.id} className={lead ? 'in-team' : ''} title={lead ? `In ${lead.fullName}'s team` : undefined}>{lead && '↳ '}{s.nickname && s.nickname.length < s.fullName.length ? s.nickname : s.fullName}</span>;
                     })}
@@ -287,7 +290,7 @@ export default function Salespersons() {
                     {cards.map((s) => {
                         const count = partyCounts.get(s.id) || 0;
                         return (
-                            <article key={s.id} className="card person-card" style={s.hidden ? { opacity: 0.7, borderStyle: 'dashed' } : undefined} title={s.hidden ? 'Hidden from this page (Edit to show it again)' : undefined}>
+                            <article key={s.id} className="card person-card" style={s.hidden ? { opacity: 0.7, borderStyle: 'dashed' } : undefined} title={s.hidden ? 'Not a salesperson now (Edit to bring them back)' : undefined}>
                                 <div className="person-top">
                                     <Avatar name={s.fullName} size="lg" src={s.photo} />
                                     <div style={{ minWidth: 0 }}>

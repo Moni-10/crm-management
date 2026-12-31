@@ -9,6 +9,8 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react()],
     server: {
+      // Open on the office network too, for phones and iPads on the same Wi-Fi.
+      host: true,
       // Forward API calls to the Express backend (see server/)
       proxy: { '/api': `http://localhost:${apiPort}` },
     },

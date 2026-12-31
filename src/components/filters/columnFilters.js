@@ -2,7 +2,7 @@
 //   op + value - a condition, e.g. contains "delhi"
 //   values     - ticked cell values to keep ('' = blanks)
 //   excluded   - unticked cell values to hide (everything else stays)
-// Previous Data runs the same rules on the server (server/lib/imported-data.js).
+// Old/New Party Data runs the same rules on the server (server/lib/imported-data.js).
 
 export const FILTER_OPS = [
     { value: 'contains', label: 'Contains' },

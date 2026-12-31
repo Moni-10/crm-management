@@ -175,30 +175,30 @@ export default function Parties() {
         if (person) setFilter('salespersonName', { values: [person.fullName] });
     }, [linkedSalesperson, data]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    // Sorted and numbered first, so a party keeps its S.No while searching and the S.No column can be filtered.
+    const numbered = useMemo(() => {
+        const getter = SORTS[sort.key];
+        return [...(parties || [])].sort((a, b) => {
+            const x = getter(a); const y = getter(b);
+            const result = typeof x === 'number' ? x - y : String(x).localeCompare(String(y));
+            return sort.dir === 'asc' ? result : -result;
+        }).map((p, i) => ({ ...p, sno: i + 1 }));
+    }, [parties, sort]);
+
     // Rows matching the search box, before the column filters.
     const searched = useMemo(() => {
-        if (!parties) return [];
         const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-        if (words.length === 0) return parties;
-        return parties.filter((p) => {
+        if (words.length === 0) return numbered;
+        return numbered.filter((p) => {
             const haystack = [p.companyName, p.partyName, p.partyNickname, p.primaryMobile, p.alternativeMobile, p.email, p.city, p.state, p.salespersonName,
                 ...p.machines.map((m) => m.name)].join(' ').toLowerCase();
             return words.every((w) => haystack.includes(w));
         });
-    }, [parties, query]);
+    }, [numbered, query]);
     // Unique values for a column's filter menu (other columns' filters applied).
     const loadValues = useCallback(async (column, search) => distinctValues(filterRows(searched, filters, column), column, search), [searched, filters]);
 
-    const visible = useMemo(() => {
-        const rows = [...filterRows(searched, filters)];
-        const getter = SORTS[sort.key];
-        rows.sort((a, b) => {
-            const x = getter(a); const y = getter(b);
-            const result = typeof x === 'number' ? x - y : String(x).localeCompare(String(y));
-            return sort.dir === 'asc' ? result : -result;
-        });
-        return rows.map((p, i) => ({ ...p, sno: i + 1 }));
-    }, [searched, filters, sort]);
+    const visible = useMemo(() => filterRows(searched, filters), [searched, filters]);
 
     // While searching, also look in the imported Excel data (e.g. a salesperson name such as "neha" finds her clients).
     const showExcel = canView(user, 'importedData');
@@ -299,7 +299,7 @@ export default function Parties() {
 
     return (
         <div>
-            <PageHeader title="Parties" subtitle={parties ? `${partyCount} parties + ${clientCount} salesperson clients` : ''}>
+            <PageHeader title="All Parties" subtitle={parties ? `${partyCount} parties + ${clientCount} salesperson clients` : ''}>
                 {canCreate(user, 'parties') && canBulkUpload(user, 'parties') && <ImportButtons onPick={setShowBulk} />}
                 {canCreate(user, 'calls') && <button type="button" className="btn btn-primary" onClick={() => setFormClient({})}><Plus /> Add New</button>}
                 <FindReplaceButton rows={visible} columns={REPLACE_COLUMNS} canEdit={canEditRow} save={saveReplaced} onDone={reload} />
@@ -432,7 +432,7 @@ export default function Parties() {
                                     <thead>
                                         <tr>
                                             <th>File</th>
-                                            {excelColumns.map((c) => <th key={c}>{c.trim().toUpperCase() === 'COMING' ? 'Salesperson' : columnLabel(c)}</th>)}
+                                            {excelColumns.map((c) => <th key={c}>{columnLabel(c)}</th>)}
                                         </tr>
                                     </thead>
                                     <tbody>

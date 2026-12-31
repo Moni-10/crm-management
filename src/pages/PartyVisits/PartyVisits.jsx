@@ -3,6 +3,7 @@ import RecordShareMenu from '../../components/record/RecordShareMenu';
 import { useFitToScreen } from '../../hooks/useFitToScreen';
 import DownloadMenu from '../../components/bulk/DownloadMenu';
 import { useSearchParams } from 'react-router-dom';
+import { useLinkedSearch } from '../../hooks/useLinkedSearch';
 import { ArrowDown, ArrowUp, Camera, Mail, MessageCircle, Phone, ChevronLeft, ChevronRight, Eye, ImagePlus, LocateFixed, MapPin, Pencil, Plus, Printer, Search, Share2, Trash2 } from 'lucide-react';
 import { visitsApi } from '../../api';
 import { useSalesPeople } from '../../hooks/useSalesPeople';
@@ -257,9 +258,7 @@ export default function PartyVisits() {
     const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
     const listRef = useRef(null);
 
-    // A link from the header search can arrive while this page is already open.
-    const linkedQuery = searchParams.get('q');
-    useEffect(() => { if (linkedQuery) setQuery(linkedQuery); }, [linkedQuery]);
+    useLinkedSearch(setQuery);
 
     const years = useMemo(() => [...new Set((visits || []).map((v) => v.date.slice(0, 4)))].sort().reverse(), [visits]);
     // Rows matching the search box and year, before the column filters.

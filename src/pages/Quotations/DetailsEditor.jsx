@@ -39,11 +39,23 @@ export default function DetailsEditor({ details, onChange, onFormat }) {
         else onFormat(QUOTATION_FORMATS.find((f) => f.id === value));
     };
 
+    if (details?.free) {
+        return (
+            <div className="card">
+                <div className="card-head">
+                    <h3>Quotation format: {details.label}</h3>
+                    <button type="button" className="btn btn-sm" onClick={() => choose('short')}>Remove format</button>
+                </div>
+                <div className="card-body muted">The complete text and the prices are on the sheet. Press Print above to see it and change anything there; the total follows the sheet.</div>
+            </div>
+        );
+    }
+
     return (
         <div className="card">
             <div className="card-head">
                 <h3>Quotation format</h3>
-                <select className="select" style={{ width: 'auto', maxWidth: '100%' }} value="" onChange={(e) => choose(e.target.value)} aria-label="Choose a quotation format">
+                <select className="select" style={{ width: 'auto', maxWidth: '100%', minWidth: 0 }} value="" onChange={(e) => choose(e.target.value)} aria-label="Choose a quotation format">
                     <option value="" disabled>Choose a format...</option>
                     {details
                         ? <option value="short">Short format (no heading or features)</option>

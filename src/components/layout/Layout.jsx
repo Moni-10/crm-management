@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import {
-    BarChart3, Bell, Building2, CalendarDays, DatabaseBackup, FileText, Globe, LayoutDashboard, Mail, MapPin, Menu, Phone, Users, X, ChevronLeft, Settings, ContactRound, Contact, Globe2, Upload
+    BarChart3, Bell, Building2, CalendarDays, DatabaseBackup, FilePlus2, FileText, Globe, LayoutDashboard, Mail, MapPin, Menu, Phone, Users, X, ChevronLeft, Settings, ContactRound, Contact, Globe2, Upload
 } from 'lucide-react';
+import ExcelIcon from '../ui/ExcelIcon';
 import BrandMark from './BrandMark';
 import GlobalSearch from './GlobalSearch';
 import ProfileMenu from './ProfileMenu';
@@ -55,24 +56,35 @@ const NAV_GROUPS = [
             { to: '/', color: '#2563eb', label: 'Dashboard', icon: LayoutDashboard },
             { to: '/company', color: '#7c3aed', label: 'Company Team', icon: Users },
             { to: '/company-profile', color: '#0891b2', label: 'Company Profile', icon: ContactRound },
-            { to: '/our-websites', color: '#059669', label: 'Our Websites', icon: Globe2 },
-            { to: '/visiting-cards', color: '#0284c7', label: 'Visiting Cards', icon: Contact, section: 'cards' }
+            { to: '/our-websites', color: '#059669', label: 'Our Websites', icon: Globe2 }
+        ]
+    },
+    {
+        label: 'Cards & Quotations',
+        items: [
+            { to: '/visiting-cards', color: '#0284c7', label: 'Visiting Cards', icon: Contact, section: 'cards' },
+            { to: '/quotations', color: '#ca8a04', label: 'Quotations', icon: FileText, section: 'quotations' },
+            { to: '/price-lists', color: '#1d6f42', label: 'Price Excel', icon: ExcelIcon, section: 'quotations' }
         ]
     },
     {
         label: 'Customers',
         items: [
-            { to: '/parties', color: '#ea580c', label: 'Parties', icon: Building2, section: 'parties' },
-            { to: '/salespersons', color: '#db2777', label: 'Salespersons', icon: Users, section: 'salespersons' },
-            { to: '/party-visits', color: '#dc2626', label: 'Party Visit Details', icon: MapPin, section: 'visits' },
-            { to: '/website-enquiries', color: '#0d9488', label: 'Website Enquiry', icon: Globe, section: 'enquiries' },
-            { to: '/imported-data', color: '#4f46e5', label: 'Previous Data', icon: Upload, section: 'importedData' }
+            { to: '/parties', color: '#ea580c', label: 'All Parties', icon: Building2, section: 'parties' },
+            { to: '/new-party-data', color: '#0d9488', label: 'New Party Data', icon: FilePlus2, section: 'importedData' },
+            { to: '/website-enquiries', color: '#0d9488', label: 'Website Enquiry', icon: Globe, section: 'enquiries' }
+        ]
+    },
+    {
+        label: 'Old Data & Salespersons',
+        items: [
+            { to: '/imported-data', color: '#4f46e5', label: 'Old Party Data', icon: Upload, section: 'importedData' },
+            { to: '/salespersons', color: '#db2777', label: 'Salespersons', icon: Users, section: 'salespersons' }
         ]
     },
     {
         label: 'Sales',
         items: [
-            { to: '/quotations', color: '#ca8a04', label: 'Quotations', icon: FileText, section: 'quotations' },
             { to: '/calendar', color: '#16a34a', label: 'Calendar', icon: CalendarDays, section: 'events' }
         ]
     },
@@ -162,7 +174,7 @@ export default function Layout() {
                             <Bell /><span>3</span>
                         </button>
                         {notificationsOpen && <div className="notification-menu">
-                            <div className="notification-head"><strong>Notifications</strong><span>3 new</span></div>
+                            <div className="notification-head"><strong>Notifications</strong><span>3 new</span><button type="button" className="icon-btn sm" onClick={() => setNotificationsOpen(false)} aria-label="Close notifications" title="Close"><X /></button></div>
                             <div className="notification-item unread"><i /> <div><strong>Follow-up due today</strong><span>3 customer follow-ups need attention.</span></div></div>
                             <div className="notification-item unread"><i /> <div><strong>New quotation created</strong><span>Quotation activity was updated.</span></div></div>
                             <div className="notification-item unread"><i /> <div><strong>Backup reminder</strong><span>It is time to create a fresh backup.</span></div></div>

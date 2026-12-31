@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
-import { importedDataApi } from '../../api';
 import { columnLabel } from './columns';
 
 const fmt = (n) => Number(n || 0).toLocaleString('en-IN');
@@ -9,11 +8,12 @@ const checkStyle = { display: 'flex', gap: 8, alignItems: 'center', fontSize: 14
 
 /**
  * Excel-style Find & Replace over the imported rows (Ctrl+H).
+ *   api         - the data to change (old or new party data)
  *   selectedIds - ticked rows; when there are any, the user can limit the change to them
  *   total       - rows matching the current search + filters
  *   baseQuery   - { q, sheetName, filters } of the table, used for "all matching rows"
  */
-export default function BulkEditModal({ columns, selectedIds, total, baseQuery, onClose, onDone }) {
+export default function BulkEditModal({ api, columns, selectedIds, total, baseQuery, onClose, onDone }) {
     const [scope, setScope] = useState(selectedIds.length > 0 ? 'selected' : 'all');
     const [column, setColumn] = useState('*');
     const [find, setFind] = useState('');
@@ -33,7 +33,7 @@ export default function BulkEditModal({ columns, selectedIds, total, baseQuery, 
         setMessage(null);
         setBusy(true);
         try {
-            const preview = await importedDataApi.bulkUpdate({ ...body(), dryRun: true });
+            const preview = await api.bulkUpdate({ ...body(), dryRun: true });
             if (preview.changed === 0) {
                 setMessage({ type: 'error', text: `"${find}" was not found.` });
                 return;
@@ -43,7 +43,7 @@ export default function BulkEditModal({ columns, selectedIds, total, baseQuery, 
                 return;
             }
             if (!window.confirm(`Replace "${find}" with "${value || '(nothing)'}" in ${fmt(preview.changed)} cells? This cannot be undone.`)) return;
-            const result = await importedDataApi.bulkUpdate(body());
+            const result = await api.bulkUpdate(body());
             onDone(`Made ${fmt(result.changed)} replacements in ${fmt(result.rows)} rows.`);
         } catch (err) {
             setMessage({ type: 'error', text: err.message });

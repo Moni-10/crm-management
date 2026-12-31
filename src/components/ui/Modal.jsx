@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 
 /**
  * Dialog with a title, scrollable body and optional footer.
- *   size   - 'sm' | 'md' | 'lg'
+ *   size   - 'sm' | 'md' | 'lg' | 'full'
  *   footer - buttons shown in the footer bar
  * Closes with Escape or a click on the backdrop; focus moves into the dialog and returns on close.
  */
@@ -18,7 +18,8 @@ export default function Modal({ title, onClose, children, footer, size = 'md', a
         (firstField || dialog)?.focus();
 
         const onKeyDown = (event) => {
-            if (event.key === 'Escape') onClose();
+            // Of two dialogs on top of each other, Escape closes only the upper one.
+            if (event.key === 'Escape' && dialog === [...document.querySelectorAll('.modal')].at(-1)) onClose();
         };
         document.addEventListener('keydown', onKeyDown);
         document.body.style.overflow = 'hidden';

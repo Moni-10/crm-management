@@ -57,7 +57,9 @@ export const ENQUIRY_COLUMNS = [
     { key: 'location', label: 'Location', aliases: ['Loctaion'], example: 'Delhi' },
     { key: 'contactNo', label: 'Contact No', aliases: ['Contact', 'Number', 'Mobile'], required: true, example: '9876543210' },
     { key: 'salesperson', label: 'Sales Person Names', aliases: ['Sales Person', 'Sales Person Name', 'Names'], example: 'Pooja' },
-    { key: 'noted', label: 'Noted', aliases: ['Notes', 'Note'], example: '13-12-2026' }
+    { key: 'noted', label: 'Noted', aliases: ['Notes', 'Note'], example: '13-12-2026' },
+    { key: 'company', label: 'Company', aliases: ['Company Name', 'Party Name'], example: 'Shree Packaging' },
+    { key: 'email', label: 'Email', aliases: ['Email ID', 'Mail'], example: 'info@shreepack.co.in' }
 ];
 
 export const VISIT_COLUMNS = [

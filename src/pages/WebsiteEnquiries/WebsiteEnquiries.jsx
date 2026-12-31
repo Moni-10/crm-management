@@ -4,6 +4,7 @@ import RecordShareMenu from '../../components/record/RecordShareMenu';
 import { useFitToScreen } from '../../hooks/useFitToScreen';
 import DownloadMenu from '../../components/bulk/DownloadMenu';
 import { useSearchParams } from 'react-router-dom';
+import { useLinkedSearch } from '../../hooks/useLinkedSearch';
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Eye, Globe, Pencil, Plus, Printer, Search, Share2, Trash2 } from 'lucide-react';
 import { enquiriesApi, salespersonsApi } from '../../api';
 import BulkUploadModal from '../../components/bulk/BulkUploadModal';
@@ -14,13 +15,15 @@ import { FilterChips, FilterHead } from '../../components/filters/FilterHead';
 import { FindReplaceButton } from '../../components/filters/FindReplace';
 import { valueReplacer } from '../../components/filters/valueReplacer';
 import { useColumnFilters } from '../../components/filters/useColumnFilters';
-import { ComboInput, EmptyState, ErrorState, Field, Loading, Modal, PageHeader, useConfirm } from '../../components/ui';
+import { ComboInput, EmptyState, ErrorState, Field, Loading, PageHeader, useConfirm } from '../../components/ui';
 import { ENQUIRY_COLUMNS } from '../../config/columns';
 import { optional } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useLoad } from '../../hooks/useLoad';
-import { joinList, showToast, todayIso } from '../../utils/helpers';
-import { MultiInput, VisitingCardUpload, hasValue, mergeList, toList } from '../../components/contact/ContactInputs';
+import { formatDate, joinList, showToast, splitList, todayIso } from '../../utils/helpers';
+import { ContactLinks, hasValue } from '../../components/contact/ContactInputs';
+import ClientForm from '../Salespersons/ClientForm';
+import { splitDate, toSheet } from '../ImportedData/partyRow';
 import { printTableReport } from '../../utils/printHtml';
 import { csvBlob } from '../../utils/spreadsheet';
 import { canBulkUpload, canCreate, canDelete, canEdit } from '../../utils/roleCheck';
@@ -28,25 +31,16 @@ import { canBulkUpload, canCreate, canDelete, canEdit } from '../../utils/roleCh
 // Suggestions only: any other response can be typed in.
 const RESPONSES = ['Interested', 'Not Interested', 'Call Back', 'No Answer', 'Quotation Sent', 'Final Order'];
 
-// Same style as the team's Excel sheet: 13-12-2026
-const flipDate = (date) => date.split('-').reverse().join('-'); // 13-12-2026 <-> 2026-12-13
-const today = () => flipDate(todayIso());
-
-// Older entries can hold text such as "website 11-12", which a calendar field cannot show.
-const isCalendarDate = (text) => {
-    if (!/^\d{2}-\d{2}-\d{4}$/.test(text)) return false;
-    const date = new Date(`${flipDate(text)}T00:00:00Z`);
-    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === flipDate(text);
-};
-
 const TABLE_COLUMNS = [
     { key: 'sno', label: 'S.No', minWidth: 95 },
     { key: 'response', label: 'Response', minWidth: 120 },
     { key: 'date', label: 'Date', minWidth: 125 },
     { key: 'name', label: 'Name', minWidth: 95 },
+    { key: 'company', label: 'Company', minWidth: 150 },
     { key: 'machine', label: 'Machines', minWidth: 140 },
     { key: 'location', label: 'Location', minWidth: 115 },
     { key: 'contactNo', label: 'Contact No', minWidth: 135 },
+    { key: 'email', label: 'Email', minWidth: 170 },
     { key: 'salesperson', label: 'Sales Person', minWidth: 145 },
     { key: 'noted', label: 'Noted', minWidth: 115 }
 ];
@@ -63,83 +57,88 @@ const enquiryDetails = (e) => [
     { label: 'Location', value: e.location },
     { label: 'Contact No', value: e.contactNo, kind: 'tel' },
     { label: 'Sales Person', value: e.salesperson },
-    { label: 'Noted', value: e.noted }
+    { label: 'Noted', value: e.noted },
+    // From the full form; older entries do not have them.
+    ...[
+        { label: 'Company', value: e.company },
+        { label: 'Nick name', value: e.nickname },
+        { label: 'WhatsApp', value: e.whatsapp, kind: 'wa' },
+        { label: 'Email', value: e.email, kind: 'mail' },
+        { label: 'Website', value: e.website, kind: 'web' },
+        { label: 'Address', value: e.address },
+        { label: 'State', value: e.state },
+        { label: 'Visited by', value: e.visitedBy },
+        { label: 'Party visits', value: splitList(e.visits).map(formatDate).join(', ') },
+        { label: 'Notes', value: e.notes },
+        { label: 'Files', value: e.filesCount ? `${e.filesCount} (press Edit to see them)` : '' }
+    ].filter((row) => row.value)
 ];
 const EXPORT_COLUMNS = [{ key: 'sno', label: 'S.No', type: 'number' }, ...ENQUIRY_COLUMNS];
 
-const emptyForm = () => ({ date: today(), name: '', contactNo: '', location: '', machine: '', response: '', salesperson: '', noted: today() });
+// The form is the same as on Old and New Party Data: its field -> the enquiry's field.
+const FORM_FIELDS = {
+    partyName: 'company', contactPerson: 'name', nickname: 'nickname', mobileNumber: 'contactNo', whatsappNumber: 'whatsapp',
+    email: 'email', website: 'website', address: 'address', city: 'location', state: 'state', machineInterest: 'machine',
+    visitedBy: 'visitedBy', visitDate: 'visits', handledBy: 'salesperson', notes: 'notes', response: 'response', noted: 'noted'
+};
 
-function EnquiryForm({ enquiry, nextSno, salespersonNames, onClose, onSaved }) {
-    const editing = Boolean(enquiry);
-    const [form, setForm] = useState(() => ({ ...emptyForm(), ...enquiry }));
-    const [textDate] = useState(() => Boolean(form.date) && !isCalendarDate(form.date));
-    const [error, setError] = useState('');
-    const [busy, setBusy] = useState(false);
-    const set = (key) => (event) => setForm((f) => ({ ...f, [key]: Array.isArray(event) ? event : event.target.value }));
-    // Fills the empty fields from a visiting card and adds its numbers.
-    const fromCard = (c) => {
-        setForm((f) => ({
-            ...f,
-            name: f.name || [c.name, c.company].filter(Boolean).join(', '),
-            contactNo: mergeList(f.contactNo, c.phones),
-            location: f.location || [c.address, c.city, c.state].filter(Boolean).join(', '),
-            noted: [f.noted, ...c.emails.map((e) => `Email: ${e}`)].filter(Boolean).join('\n')
-        }));
-        setError('');
-        showToast('Card read: check the filled details');
+const toRecord = (e, files = {}) => {
+    const { note, date } = splitDate(e.date || '');
+    return {
+        id: e.id, enquiry: e, sirImages: files.sirImages || [], priceImages: files.priceImages || [], callTime: '', callDate: date,
+        hints: { callDate: note && `Written before: ${note}` },
+        ...Object.fromEntries(Object.entries(FORM_FIELDS).map(([field, key]) => [field, e[key] ?? '']))
     };
+};
 
-    const submit = async (event) => {
-        event.preventDefault();
-        if (!hasValue(form.contactNo) && ![form.name, form.machine].some((v) => v.trim())) return setError('Enter a contact number, name or machine');
-        const payload = { ...form, contactNo: joinList(toList(form.contactNo)) }; // several numbers are saved comma separated
-        setError('');
-        setBusy(true);
-        try {
-            const record = editing ? await enquiriesApi.update(payload) : await enquiriesApi.create(payload);
-            showToast(editing ? 'Enquiry updated' : 'Enquiry added');
-            // The form stays open on the saved record, so the next save updates it.
-            if (record?.id) setForm((f) => ({ ...f, id: record.id }));
-            onSaved(record);
-        } catch (err) {
-            showToast(err.message || 'Could not save', 'error');
-        } finally {
-            setBusy(false);
-        }
-    };
+// Only what changed is sent: old text such as "website 11-12" stays as it was written.
+const toEnquiry = (form, before) => {
+    const enquiry = { filesCount: form.sirImages.length + form.priceImages.length };
+    for (const [field, key] of Object.entries(FORM_FIELDS)) {
+        const value = String(form[field] ?? '').trim();
+        const old = String(before?.[key] ?? '');
+        if (value !== old.trim() && value !== joinList(splitList(old))) enquiry[key] = value;
+    }
+    const { note, date } = splitDate(before?.date || '');
+    if (form.callDate !== date) enquiry.date = [note, form.callDate && toSheet(form.callDate)].filter(Boolean).join(' ');
+    return enquiry;
+};
 
-    return (
-        <Modal
-            as="form"
-            title={editing ? 'Edit website enquiry' : 'Add website enquiry'}
-            onClose={onClose}
-            onSubmit={submit}
-            footer={(
-                <>
-                    <button type="button" className="btn" onClick={onClose}>Cancel</button>
-                    <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Saving...' : editing ? 'Save changes' : 'Add enquiry'}</button>
-                </>
-            )}
-        >
-            {!editing && <VisitingCardUpload onRead={fromCard} />}
-            <div className="form-grid">
-                <Field label="S.No" hint={editing ? '' : 'Given automatically'} htmlFor="we-sno"><input id="we-sno" className="input" value={editing ? enquiry.sno : nextSno} readOnly /></Field>
-                <Field label="Response" htmlFor="we-response"><ComboInput id="we-response" maxLength={150} options={RESPONSES} value={form.response} onChange={(v) => setForm((f) => ({ ...f, response: v }))} /></Field>
-                <Field label="Date" htmlFor="we-date">
-                    {textDate
-                        ? <input id="we-date" className="input" maxLength={100} autoComplete="off" value={form.date} onChange={set('date')} />
-                        : <input id="we-date" className="input" type="date" value={form.date && flipDate(form.date)} onChange={(e) => setForm((f) => ({ ...f, date: flipDate(e.target.value) }))} />}
-                </Field>
-                <Field label="Name" htmlFor="we-name"><input id="we-name" className="input" maxLength={200} value={form.name} onChange={set('name')} /></Field>
-                <Field label="Machines" htmlFor="we-machine"><input id="we-machine" className="input" maxLength={255} value={form.machine} onChange={set('machine')} placeholder="e.g. Slitting Machine" /></Field>
-                <Field label="Location" htmlFor="we-location"><input id="we-location" className="input" maxLength={255} value={form.location} onChange={set('location')} /></Field>
-                <Field label="Contact No" error={error} htmlFor="we-contact"><MultiInput id="we-contact" type="tel" maxLength={30} values={form.contactNo} onChange={set('contactNo')} addLabel="number" /></Field>
-                <Field label="Sales Person" htmlFor="we-sales"><ComboInput id="we-sales" maxLength={150} options={salespersonNames} value={form.salesperson} onChange={(v) => setForm((f) => ({ ...f, salesperson: v }))} /></Field>
-                <Field label="Noted" className="span-2" htmlFor="we-noted"><textarea id="we-noted" className="textarea" rows={3} value={form.noted} onChange={set('noted')} /></Field>
-            </div>
-        </Modal>
-    );
-}
+const saveEnquiry = async (form, before) => {
+    const files = { sirImages: form.sirImages, priceImages: form.priceImages };
+    const enquiry = toEnquiry(form, before);
+    if (before) {
+        if (before.filesCount || enquiry.filesCount) await enquiriesApi.saveFiles(before.id, files);
+        return toRecord(await enquiriesApi.update({ id: before.id, ...enquiry }), files);
+    }
+    const created = await enquiriesApi.create(enquiry);
+    if (enquiry.filesCount) await enquiriesApi.saveFiles(created.id, files);
+    return toRecord(created, files);
+};
+
+const store = {
+    title: 'Add website enquiry',
+    editTitle: 'Edit website enquiry',
+    added: 'Enquiry added',
+    saved: 'Enquiry updated',
+    hint: 'Who handles this enquiry.',
+    note: <>Saved in <b>Website Enquiry</b>. S.No is given automatically.</>,
+    create: (form) => saveEnquiry(form),
+    update: (form) => saveEnquiry(form, form.enquiry),
+    check: (form) => (['mobileNumber', 'whatsappNumber', 'email', 'machineInterest'].some((k) => hasValue(form[k])) || form.contactPerson.trim() || form.partyName.trim()
+        ? {} : { mobileNumber: 'Enter a contact number, name or machine' }),
+    extra: (form, change) => (
+        <>
+            <Field label="Response" htmlFor="we-response">
+                <ComboInput id="we-response" maxLength={150} options={RESPONSES} value={form.response} onChange={(response) => change({ response })} />
+            </Field>
+            <Field label="Noted" htmlFor="we-noted">
+                <textarea id="we-noted" className="textarea" rows={2} value={form.noted} onChange={(e) => change({ noted: e.target.value })} />
+            </Field>
+        </>
+    )
+};
+const newEnquiry = () => ({ ...store, start: { response: '', noted: toSheet(todayIso()) } });
 
 const PAGE_SIZES = [50, 100, 250, 500];
 
@@ -152,12 +151,13 @@ export default function WebsiteEnquiries() {
     const [searchParams] = useSearchParams();
     const { data, loading, error, reload } = useLoad(async () => {
         const [enquiries, salespersons] = await Promise.all([enquiriesApi.list(), optional(salespersonsApi.list())]);
-        return { enquiries, salespersons: salespersons.map((s) => s.fullName) };
+        return { enquiries, salespersons: salespersons || [] };
     });
     const [query, setQuery] = useState(() => searchParams.get('q') || '');
+    useLinkedSearch(setQuery);
     const columnFilter = useColumnFilters();
     const [newestFirst, setNewestFirst] = useState(false);
-    const [editing, setEditing] = useState(null); // an enquiry, or 'new'
+    const [editing, setEditing] = useState(null); // the form's record, {} = Add New
     const [viewing, setViewing] = useState(null); // enquiry whose details are open (read-only)
     const [showBulk, setShowBulk] = useState(null); // 'excel' or 'word' while the import is open
 
@@ -167,13 +167,11 @@ export default function WebsiteEnquiries() {
 
     const enquiries = data?.enquiries;
     const responses = useMemo(() => unique((enquiries || []).map((e) => e.response.toLowerCase())).sort(), [enquiries]);
-    const nextSno = useMemo(() => (enquiries || []).reduce((max, e) => Math.max(max, Number(e.sno) || 0), 0) + 1, [enquiries]);
-    const salespersonNames = useMemo(() => unique([...(enquiries || []).map((e) => e.salesperson), ...(data?.salespersons || [])]), [enquiries, data]);
     // Rows matching the search box, before the column filters.
     const searched = useMemo(() => {
         const words = query.toLowerCase().split(/\s+/).filter(Boolean);
         return (enquiries || []).filter((e) => {
-            const haystack = [e.response, e.date, e.name, e.machine, e.location, e.contactNo, e.salesperson, e.noted].join(' ').toLowerCase();
+            const haystack = [e.response, e.date, e.name, e.company, e.nickname, e.machine, e.location, e.address, e.state, e.contactNo, e.whatsapp, e.email, e.website, e.salesperson, e.noted, e.notes].join(' ').toLowerCase();
             return words.every((w) => haystack.includes(w));
         });
     }, [enquiries, query]);
@@ -200,6 +198,16 @@ export default function WebsiteEnquiries() {
         heading: <button type="button" className="sort" onClick={() => setNewestFirst((v) => !v)} title={newestFirst ? 'Newest first' : 'Oldest first'}>{c.label} {newestFirst ? <ArrowDown /> : <ArrowUp />}</button>
     }));
 
+    const openForm = async (enquiry) => {
+        try {
+            setEditing(toRecord(enquiry, enquiry.filesCount ? await enquiriesApi.files(enquiry.id) : {}));
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    };
+    const closeForm = useCallback(() => setEditing(null), []);
+    const formStore = useMemo(() => (editing?.id ? store : newEnquiry()), [editing?.id]);
+
     const remove = async (enquiry) => {
         const ok = await confirm({
             title: 'Delete this enquiry?',
@@ -207,13 +215,15 @@ export default function WebsiteEnquiries() {
             confirmLabel: 'Delete enquiry',
             danger: true
         });
-        if (!ok) return;
+        if (!ok) return false;
         try {
             await enquiriesApi.remove(enquiry.id);
             showToast('Enquiry deleted');
             reload({ silent: true });
+            return true;
         } catch (err) {
             showToast(err.message, 'error');
+            return false;
         }
     };
 
@@ -249,7 +259,7 @@ export default function WebsiteEnquiries() {
 
     const filtering = Boolean(query.trim() || columnFilter.activeCount);
     const clearAll = () => { setQuery(''); columnFilter.clear(); };
-    const addButton = canCreate(user, 'enquiries') && <button type="button" className="btn btn-primary" onClick={() => setEditing('new')}><Plus /> Add New</button>;
+    const addButton = canCreate(user, 'enquiries') && <button type="button" className="btn btn-primary" onClick={() => setEditing({})}><Plus /> Add New</button>;
     const nothingShown = visible.length === 0;
 
     return (
@@ -310,16 +320,18 @@ export default function WebsiteEnquiries() {
                                         <td data-label="Response">{e.response || '-'}</td>
                                         <td data-label="Date" style={{ whiteSpace: 'nowrap' }}>{e.date || '-'}</td>
                                         <td data-label="Name">{e.name || '-'}</td>
+                                        <td data-label="Company">{e.company || '-'}</td>
                                         <td data-label="Machines">{e.machine || '-'}</td>
                                         <td data-label="Location">{e.location || '-'}</td>
                                         <td data-label="Contact No">{e.contactNo || '-'}</td>
+                                        <td data-label="Email" style={{ overflowWrap: 'anywhere' }}>{e.email ? <ContactLinks value={e.email} kind="mail" /> : '-'}</td>
                                         <td data-label="Sales Person">{e.salesperson || '-'}</td>
                                         <td data-label="Noted" style={{ whiteSpace: 'pre-line', overflowWrap: 'break-word' }}>{e.noted || '-'}</td>
                                         <td className="actions">
                                             <div className="row-actions">
                                                 <button type="button" className="icon-btn" onClick={() => setViewing(e)} title="View details" aria-label={`View enquiry ${e.sno}`}><Eye /></button>
                                                 <RecordShareMenu title={`Website enquiry ${e.sno ? `#${e.sno}` : ''} ${e.name || ''}`.trim()} rows={enquiryDetails(e)} phone={e.contactNo} />
-                                                {canEdit(user, 'enquiries', e) && <button type="button" className="icon-btn" onClick={() => setEditing(e)} title="Edit" aria-label={`Edit enquiry ${e.sno}`}><Pencil /></button>}
+                                                {canEdit(user, 'enquiries', e) && <button type="button" className="icon-btn" onClick={() => openForm(e)} title="Edit" aria-label={`Edit enquiry ${e.sno}`}><Pencil /></button>}
                                                 {canDelete(user, 'enquiries') && <button type="button" className="icon-btn danger" onClick={() => remove(e)} title="Delete" aria-label={`Delete enquiry ${e.sno}`}><Trash2 /></button>}
                                             </div>
                                         </td>
@@ -353,17 +365,18 @@ export default function WebsiteEnquiries() {
                     title={`Website enquiry ${viewing.sno ? `#${viewing.sno}` : ''} ${viewing.name || ''}`.trim()}
                     rows={enquiryDetails(viewing)}
                     onClose={() => setViewing(null)}
-                    onEdit={canEdit(user, 'enquiries', viewing) ? () => { setEditing(viewing); setViewing(null); } : null}
+                    onEdit={canEdit(user, 'enquiries', viewing) ? () => { openForm(viewing); setViewing(null); } : null}
                     onDelete={canDelete(user, 'enquiries') ? () => { const v = viewing; setViewing(null); remove(v); } : null}
                 />
             )}
             {editing && (
-                <EnquiryForm
-                    enquiry={editing === 'new' ? null : editing}
-                    nextSno={nextSno}
-                    salespersonNames={salespersonNames}
-                    onClose={() => setEditing(null)}
-                    onSaved={(record) => { if (record) setEditing(record); reload({ silent: true }); }}
+                <ClientForm
+                    client={editing.id ? editing : null}
+                    salespersons={data?.salespersons || []}
+                    store={formStore}
+                    onClose={closeForm}
+                    onSaved={() => reload({ silent: true })}
+                    onDelete={canDelete(user, 'enquiries') ? async (record) => { if (await remove(record.enquiry)) closeForm(); } : null}
                 />
             )}
             {showBulk && (

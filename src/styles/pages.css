@@ -170,7 +170,7 @@ a.stat:hover { border-color: var(--border-strong); box-shadow: var(--shadow-md);
 .print-hint svg { width: 18px; height: 18px; flex-shrink: 0; margin-top: 2px; }
 .paper-choice { display: grid; gap: 10px; margin-top: 14px; }
 .paper-choice .btn { justify-content: flex-start; white-space: normal; text-align: left; }
-.table .format-select { display: block; margin-top: 6px; }
+.table .format-select { display: flex; margin-top: 6px; }
 .format-select.needed { border-color: #d98e04; box-shadow: 0 0 0 2px #ffe3a3; font-weight: 600; }
 .issuer-select { width: auto; max-width: 320px; text-overflow: ellipsis; }
 .table tr.opens { cursor: pointer; }
@@ -181,13 +181,17 @@ a.stat:hover { border-color: var(--border-strong); box-shadow: var(--shadow-md);
 .table .issuer-select { width: 215px; padding-left: 10px; padding-right: 30px; font-size: 13px; }
 /* Edit / Save / Print stay in view while scrolling down the sheet. */
 .print-head { position: sticky; top: var(--topbar-h); z-index: 5; padding-top: 10px; margin-bottom: 16px; background: var(--bg); }
-@media (max-width: 760px) { .print-head { position: static; } }
+@media (max-width: 760px), (max-height: 500px) { .print-head { position: static; } }
 .print-head > * { margin-bottom: 0; padding-bottom: 12px; }
 .quote-nav { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .quote-nav .quote-pick { width: min(440px, 60vw); }
 .quote-nav-actions { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; }
 .print-toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
-.cal-panel { padding: 16px; margin-bottom: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.cal-panel { position: relative; padding: 16px; margin-bottom: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.cal-panel > .panel-close { position: absolute; top: 8px; right: 8px; }
+.cal-panel > .muted { padding-right: 36px; }
+.print-hint .panel-close { margin: -5px -6px -5px auto; flex-shrink: 0; color: inherit; }
+.print-hint .panel-close svg { margin: 0; }
 .cal-panel-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 12px; }
 .cal-field { display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
 .cal-field input[type='range'] { accent-color: var(--primary); }
@@ -320,3 +324,63 @@ a.stat:hover { border-color: var(--border-strong); box-shadow: var(--shadow-md);
 .sales-person-contacts svg { color: var(--text-3); flex: none; }
 
 .sales-name-list span.in-team { background: var(--surface-2); color: var(--text-2); font-weight: 500; }
+
+/* ---------- Editing a sheet like Word, all formats, price lists ---------- */
+.rich-row { position: sticky; top: calc(var(--topbar-h) + var(--head-h, 74px)); z-index: 4; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; padding: 6px 0; background: var(--bg); }
+@media (max-width: 1100px), (max-height: 500px) { .rich-row { position: static; } }
+.rich-bar { display: flex; gap: 6px; min-width: 0; }
+.rich-bar > span { display: inline-flex; padding: 3px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); }
+.rich-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 32px; height: 32px; padding: 0 7px; border: 0; border-radius: 6px; background: none; color: var(--text-2); font-size: 13px; font-weight: 600; }
+.rich-btn:hover { background: var(--surface-3); color: var(--text); }
+.rich-btn svg { width: 16px; height: 16px; }
+/* All tools stay on one line: with less room the words go (the name shows on hover). On a phone: responsive.css. */
+.rich-row { container-type: inline-size; flex-wrap: nowrap; gap: 6px; }
+.rich-row { scroll-margin-top: calc(var(--topbar-h) + var(--head-h, 74px) + 4px); } .rich-row > .btn { flex: none; }
+.rich-bar > span { flex: none; }
+@container (max-width: 1150px) {
+    .rich-bar { gap: 3px; flex: 1 1 auto; overflow-x: auto; scrollbar-width: none; }
+    .rich-bar > span { padding: 2px 1px; }
+    .rich-btn { min-width: 25.5px; padding: 0 3px; }
+    .rich-row > .btn { padding: 0 7px; }
+    .rich-btn .rich-word { display: none; }
+}
+.library { display: grid; grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); gap: 18px; height: 100%; }
+.library-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.library-list { flex: 1; min-height: 0; overflow-y: auto; border: 1px solid var(--border); border-radius: 12px; }
+.library-list h3 { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; margin: 0; padding: 9px 14px; background: var(--surface-3); font-size: 13px; }
+.library-list h3 span { color: var(--text-3); }
+.library-list button { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 9px 14px; border: 0; border-bottom: 1px solid var(--border); background: none; color: var(--text); text-align: left; }
+.library-list button strong { font-size: 13.5px; font-weight: 600; }
+.library-list button span { color: var(--text-3); font-size: 12.5px; }
+.library-list button:hover { background: var(--surface-2); }
+.library-list button.active { background: var(--primary-soft); }
+.library-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; overflow-y: auto; }
+.library-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.library-actions .muted { font-size: 12.5px; }
+.library-sheet { width: 100%; max-width: 794px; margin: 0 auto; overflow: hidden; border: 1px solid var(--border); }
+@media (max-width: 900px) { .library { display: flex; flex-direction: column; height: auto; } .library-list { flex: none; max-height: 38vh; } }
+.price-page { display: grid; grid-template-columns: clamp(230px, 26%, 320px) minmax(0, 1fr); gap: 20px; align-items: start; }
+.price-nav { margin-bottom: 14px; }
+.price-page.wide { grid-template-columns: minmax(0, 1fr); }
+.price-page > .library-side { position: sticky; top: calc(var(--topbar-h) + 12px); height: calc(100vh - var(--topbar-h) - 80px); }
+.library-list h3 { padding: 0; }
+.library-list h3 button { flex-direction: row; align-items: center; gap: 7px; padding: 12px 14px; border: 0; border-bottom: 1px solid var(--border); background: none; font-size: 13px; font-weight: 700; }
+.library-list h3 button span { margin-left: auto; }
+.library-list h3 svg { width: 15px; height: 15px; }
+.library-list h3 svg.folded { transform: rotate(-90deg); }
+.library-list h3 button:hover { background: var(--primary-soft); }
+.library-list h3 button.has-open { color: var(--primary); }
+.price-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
+.price-head .price-title { flex: 1 1 150px; width: auto; min-width: 0; }
+.price-head .select { flex: 0 1 200px; width: auto; min-width: 0; }
+.price-title { font-weight: 700; }
+.shared-line + .shared-line { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
+.shared-line p { margin: 0 0 6px; }
+.shared-line .was { color: var(--text-3); text-decoration: line-through; }
+.shared-line label { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; margin-top: 6px; cursor: pointer; }
+.shared-line label span { flex: 1; min-width: 0; }
+.shared-line input { width: 18px; height: 18px; flex: none; }
+.price-main .rich-row { position: sticky; top: var(--topbar-h); margin: 6px 0 10px; }
+/* Keep in sync with NARROW in PriceLists.jsx */
+@media (max-width: 1240px) { .price-page { grid-template-columns: minmax(0, 1fr); } .price-page > .library-side { position: static; height: auto; } .price-page .library-list { flex: none; max-height: 45vh; } }
+@media (max-width: 600px) { .price-head .price-title, .price-head .select { flex: 1 1 100%; } .price-head .btn { flex: 1 1 100%; justify-content: center; } }

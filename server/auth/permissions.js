@@ -8,17 +8,19 @@ export const SECTIONS = [
     { key: 'visits', label: 'Party Visit Details', actions: ALL_ACTIONS },
     { key: 'enquiries', label: 'Website Enquiry', actions: ALL_ACTIONS },
     { key: 'websites', label: 'Websites', actions: ['view', 'add', 'edit', 'delete'] },
-    { key: 'cards', label: 'Visiting Cards', actions: ['view', 'add', 'edit', 'delete'] },
+    { key: 'cards', label: 'Visiting Cards', actions: ALL_ACTIONS },
     { key: 'calls', label: 'Calling Data', actions: ALL_ACTIONS },
-    { key: 'quotations', label: 'Quotations', actions: ['view', 'add', 'edit', 'delete'] },
+    { key: 'quotations', label: 'Quotations & price lists', actions: ['view', 'add', 'edit', 'delete'] },
     { key: 'events', label: 'Follow-ups & calendar', actions: ['view', 'add', 'edit', 'delete'] },
-    { key: 'importedData', label: 'Previous Data', actions: ['view'], hint: 'Only admins can change it' },
+    { key: 'importedData', label: 'New & Old Party Data', actions: ['view'], hint: 'Only admins can change it' },
     { key: 'reports', label: 'Reports', actions: ['view'], hint: 'Covers only the sections this role can see' },
     { key: 'backup', label: 'Download backup', actions: ['view'], hint: 'The file holds all data, even hidden sections' }
 ];
 
-// API resource -> section. Machines are part of a party, so they follow the party rules.
-export const sectionOf = (resource) => (resource === 'machines' ? 'parties' : resource);
+// API resource -> section. Machines are part of a party, so they follow the party rules; quotation formats
+// and price lists follow the quotation rules.
+const SECTION_OF = { machines: 'parties', 'quotation-library': 'quotations', 'price-lists': 'quotations' };
+export const sectionOf = (resource) => SECTION_OF[resource] || resource;
 
 const memberRecords = { view: true, add: true, edit: 'own', delete: false, upload: false };
 

@@ -136,7 +136,7 @@ CREATE TABLE IF NOT EXISTS users (
     UNIQUE KEY uq_user_email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Rows of the Excel sheets imported in Previous Data. `data` is JSON kept as text: a JSON column would reorder the sheet's columns.
+-- Rows of the Excel sheets imported in Old Party Data. `data` is JSON kept as text: a JSON column would reorder the sheet's columns.
 CREATE TABLE IF NOT EXISTS imported_data (
     id VARCHAR(40) PRIMARY KEY,
     sheet_name VARCHAR(300) NOT NULL,
@@ -146,6 +146,26 @@ CREATE TABLE IF NOT EXISTS imported_data (
     created_at DATETIME NOT NULL,
     updated_at DATETIME NOT NULL,
     INDEX idx_sheet (sheet_name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- The same for New Party Data.
+CREATE TABLE IF NOT EXISTS new_party_data (
+    id VARCHAR(40) PRIMARY KEY,
+    sheet_name VARCHAR(300) NOT NULL,
+    `row_number` INT NOT NULL,
+    data LONGTEXT NOT NULL,
+    search_text LONGTEXT NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    INDEX idx_sheet (sheet_name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Pictures and files added to one row of Old or New Party Data, as JSON text split into parts (MySQL's packet limit).
+CREATE TABLE IF NOT EXISTS party_row_files (
+    row_id VARCHAR(40) NOT NULL,
+    part_no INT NOT NULL,
+    data MEDIUMBLOB NOT NULL,
+    PRIMARY KEY (row_id, part_no)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- Roles made in Settings > Roles. users.role holds the id. "admin" is built in and not stored here.
@@ -219,9 +239,29 @@ CREATE TABLE IF NOT EXISTS website_enquiries (
     contact_no VARCHAR(255) NULL,
     salesperson VARCHAR(150) NULL,
     noted TEXT NULL,
+    company VARCHAR(255) NULL,
+    nickname VARCHAR(150) NULL,
+    whatsapp TEXT NULL,
+    email TEXT NULL,
+    website TEXT NULL,
+    address TEXT NULL,
+    state VARCHAR(100) NULL,
+    visited_by VARCHAR(150) NULL,
+    visits TEXT NULL,
+    notes TEXT NULL,
+    files_count INT NULL,
     created_at DATETIME NOT NULL,
     updated_at DATETIME NOT NULL,
     INDEX idx_enquiry_sno (sno)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Pictures and files of a website enquiry, in parts (see server/lib/row-files.js)
+CREATE TABLE IF NOT EXISTS enquiry_files (
+    row_id VARCHAR(40) NOT NULL,
+    part_no INT NOT NULL,
+    data MEDIUMBLOB NOT NULL,
+    PRIMARY KEY (row_id, part_no),
+    FOREIGN KEY (row_id) REFERENCES website_enquiries (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS websites (
@@ -265,6 +305,26 @@ CREATE TABLE IF NOT EXISTS visiting_cards (
     updated_at DATETIME NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Price lists and quotations uploaded with a visiting card. The content is split into parts to stay under MySQL's packet limit.
+CREATE TABLE IF NOT EXISTS visiting_card_files (
+    id VARCHAR(40) PRIMARY KEY,
+    card_id VARCHAR(40) NOT NULL,
+    kind VARCHAR(20) NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    mime VARCHAR(120) NOT NULL,
+    size INT NOT NULL,
+    created_at DATETIME NOT NULL,
+    CONSTRAINT fk_card_file FOREIGN KEY (card_id) REFERENCES visiting_cards(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS visiting_card_file_parts (
+    file_id VARCHAR(40) NOT NULL,
+    part_no INT NOT NULL,
+    data MEDIUMBLOB NOT NULL,
+    PRIMARY KEY (file_id, part_no),
+    CONSTRAINT fk_card_file_part FOREIGN KEY (file_id) REFERENCES visiting_card_files(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- The company's own websites (Our Websites page). Filled with the defaults on first start; admins change it.
 CREATE TABLE IF NOT EXISTS our_websites (
     id VARCHAR(40) PRIMARY KEY,
@@ -272,4 +332,36 @@ CREATE TABLE IF NOT EXISTS our_websites (
     url VARCHAR(500) NOT NULL,
     created_at DATETIME NOT NULL,
     updated_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Complete quotations kept as formats (Quotations > All formats) and the price lists (Price List page).
+CREATE TABLE IF NOT EXISTS quotation_library (
+    id VARCHAR(40) PRIMARY KEY,
+    category VARCHAR(60) NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    customer TEXT NULL,
+    source_file VARCHAR(255) NULL,
+    currency VARCHAR(5) NULL,
+    amount DECIMAL(15,2) NULL,
+    position INT NULL,
+    body MEDIUMTEXT NOT NULL,
+    created_by VARCHAR(40) NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    INDEX idx_library_position (position)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS price_lists (
+    id VARCHAR(40) PRIMARY KEY,
+    category VARCHAR(60) NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    price_set VARCHAR(60) NULL,
+    source_file VARCHAR(255) NULL,
+    list_date DATE NULL,
+    position INT NULL,
+    body MEDIUMTEXT NOT NULL,
+    created_by VARCHAR(40) NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    INDEX idx_price_list_position (position)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

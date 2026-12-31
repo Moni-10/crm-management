@@ -113,6 +113,8 @@ export const PAGINATE = `
     var rows = Array.prototype.slice.call(document.getElementById('rows').content.children);
     var first = document.querySelector('.sheet');
     var blank = first.cloneNode(true);
+    // The free format has its rows in a table (.ftb), the detailed format directly in .flow.
+    function into(flow) { return flow.querySelector('.ftb') || flow; }
     var size = parseFloat(blank.querySelector('.dt').style.getPropertyValue('--fs'));
 
     function newSheet(fontSize) {
@@ -144,6 +146,10 @@ export const PAGINATE = `
         ['.c-no', '.c-rs', '.c-p'].forEach(function (s) { var c = rest.querySelector(s); if (c) c.innerHTML = ''; });
         return rest;
     }
+    // A row of the free format that is taller than a sheet gets smaller text, so that nothing is cut off.
+    function shrink(flow, fontSize) {
+        for (var small = fontSize; small > 5 && flow.scrollHeight > flow.clientHeight + 1; small -= 0.25) flow.style.setProperty('--fs', small + 'pt');
+    }
     function layout(fontSize) {
         document.querySelectorAll('.sheet').forEach(function (s, i) { if (i) s.remove(); });
         var sheet = newSheet(fontSize);
@@ -153,7 +159,7 @@ export const PAGINATE = `
         var queue = rows.map(function (r) { return r.cloneNode(true); });
         while (queue.length) {
             var row = queue.shift();
-            flow.appendChild(row);
+            into(flow).appendChild(row);
             if (flow.scrollHeight <= flow.clientHeight + 1) continue;
             var rest = split(row, flow);
             if (rest) {
@@ -166,11 +172,14 @@ export const PAGINATE = `
                 queue.unshift(rest);
                 continue;
             }
-            if (flow.children.length === 1) continue; // alone on the sheet and cannot be split: leave it
+            if (into(flow).children.length === 1) { // alone on the sheet and cannot be split
+                if (into(flow) !== flow) shrink(flow, fontSize);
+                continue;
+            }
             // Full: carry on on a new sheet, together with titles that would be left alone at the bottom.
             var move = [row];
             var before = row.previousElementSibling;
-            while (before && before !== flow.firstElementChild && before.classList.contains('keep')) {
+            while (before && before !== into(flow).firstElementChild && before.classList.contains('keep')) {
                 move.unshift(before);
                 before = before.previousElementSibling;
             }
@@ -180,13 +189,16 @@ export const PAGINATE = `
             sheet = next;
             count += 1;
             flow = sheet.querySelector('.flow');
-            move.forEach(function (r) { flow.appendChild(r); });
+            move.forEach(function (r) { into(flow).appendChild(r); });
+            if (into(flow) !== flow && move.length === 1) shrink(flow, fontSize);
         }
         return count;
     }
 
+    function run() {
     var normal = layout(size);
     if (normal === 1) return;
+    document.body.classList.remove('tight');
     if (document.body.hasAttribute('data-one-page')) {
         document.body.classList.add('tight');
         for (var small = size; small >= ${MIN_ONE_PAGE}; small -= 0.25) {
@@ -196,6 +208,17 @@ export const PAGINATE = `
     }
     if (layout(size - 0.5) < normal || layout(size - 1) < normal) return;
     layout(size);
+    }
+    run();
+    // The height of a picture is known only after it is loaded: then the sheets are filled again.
+    var pictures = document.querySelectorAll('.ftb img');
+    if (pictures.length) window.addEventListener('load', function () {
+        var shape = {};
+        pictures.forEach(function (p) { if (p.naturalWidth) shape[p.getAttribute('src')] = p.naturalWidth + ' / ' + p.naturalHeight; });
+        rows.forEach(function (r) { r.querySelectorAll('img').forEach(function (p) { p.style.aspectRatio = shape[p.getAttribute('src')] || ''; }); });
+        document.body.classList.remove('tight');
+        run();
+    });
 })();`;
 
 export const DETAILED_STYLES = `

@@ -7,6 +7,18 @@ const schema = fs.readFileSync(new URL('./schema.sql', import.meta.url), 'utf8')
 // Columns added after the first release. Applied to both new and existing databases:
 // [table, column, definition]
 const COLUMN_UPGRADES = [
+    // The full party form on Website Enquiry
+    ['website_enquiries', 'company', 'VARCHAR(255) NULL'],
+    ['website_enquiries', 'nickname', 'VARCHAR(150) NULL'],
+    ['website_enquiries', 'whatsapp', 'TEXT NULL'],
+    ['website_enquiries', 'email', 'TEXT NULL'],
+    ['website_enquiries', 'website', 'TEXT NULL'],
+    ['website_enquiries', 'address', 'TEXT NULL'],
+    ['website_enquiries', 'state', 'VARCHAR(100) NULL'],
+    ['website_enquiries', 'visited_by', 'VARCHAR(150) NULL'],
+    ['website_enquiries', 'visits', 'TEXT NULL'],
+    ['website_enquiries', 'notes', 'TEXT NULL'],
+    ['website_enquiries', 'files_count', 'INT NULL'],
     ['salespersons', 'notes', 'TEXT NULL'],
     ['salespersons', 'whatsapp', 'VARCHAR(255) NULL'],
     // Position in the Salespersons list (lowest first; empty = after the numbered ones, by name).
@@ -48,6 +60,11 @@ const COLUMN_UPGRADES = [
     // The salesperson a party visit is assigned to (their name).
     ['party_visits', 'salesperson', 'VARCHAR(150) NULL'],
     ['visiting_cards', 'details', 'TEXT NULL'],
+    ['visiting_cards', 'nickname', 'VARCHAR(150) NULL'],
+    // The salesperson who visited the party (their name).
+    ['visiting_cards', 'salesperson', 'VARCHAR(150) NULL'],
+    // How the card was added: 'photo' (uploaded) or 'form' (typed or imported). NULL = added before this existed.
+    ['visiting_cards', 'source', 'VARCHAR(10) NULL'],
     // The user who added the record: a role can be limited to editing only its own. NULL = added before this existed.
     ['parties', 'created_by', 'VARCHAR(40) NULL'],
     ['machines', 'created_by', 'VARCHAR(40) NULL'],
