@@ -1,9 +1,11 @@
-import { FileDown, Pencil, Printer, Trash2 } from 'lucide-react';
+import { Pencil, Printer, Trash2 } from 'lucide-react';
 import { useCompany } from '../../context/CompanyContext';
 import { printRecordPdf } from '../../utils/printHtml';
 import { joinList, splitList } from '../../utils/helpers';
-import { ContactLinks, ImageThumbs, VisitList } from '../../components/contact/ContactInputs';
+import { ContactLinks, PriceFiles, VisitList } from '../../components/contact/ContactInputs';
+import { useRecordDownload } from '../../components/record/useRecordDownload';
 import { Modal } from '../../components/ui';
+import DownloadMenu from '../../components/ui/DownloadMenu';
 import { formatDate } from '../../utils/helpers';
 
 // Read-only view of one client, laid out like a spreadsheet: one row per sheet column, Field | Value.
@@ -27,7 +29,7 @@ function Row({ n, label, children }) {
 export default function ClientView({ client: c, onClose, onEdit, onDelete }) {
     const { company } = useCompany();
     const visits = splitList(c.visitDate).map((d, i) => `${i + 1}. ${formatDate(d) || d}`).join(', ');
-    const downloadPdf = () => printRecordPdf({
+    const details = () => ({
         title: `Client — ${c.partyName}`,
         company,
         rows: [
@@ -39,6 +41,7 @@ export default function ClientView({ client: c, onClose, onEdit, onDelete }) {
         ].map(([label, value]) => ({ label, value })),
         images: [{ label: 'By Sir Price Details', list: c.sirImages }, { label: 'Price Images', list: c.priceImages }]
     });
+    const { download, busy } = useRecordDownload(details);
     return (
         <Modal
             size="lg"
@@ -51,13 +54,14 @@ export default function ClientView({ client: c, onClose, onEdit, onDelete }) {
                             <Trash2 /> Delete
                         </button>
                     )}
-                    <button type="button" className="btn" onClick={downloadPdf} title="Print these details"><Printer /> Print</button>
-                    <button type="button" className="btn" onClick={downloadPdf} title="Opens the print window: choose Save as PDF"><FileDown /> Download PDF</button>
+                    <button type="button" className="btn" onClick={() => printRecordPdf(details())} title="Print these details"><Printer /> Print</button>
+                    <DownloadMenu only={['pdf', 'png', 'jpg', 'word']} up onPick={download} busy={busy} disabled={busy} />
                     <button type="button" className="btn" onClick={onClose}>Close</button>
                     {onEdit && <button type="button" className="btn btn-primary" onClick={onEdit}><Pencil /> Edit</button>}
                 </>
             )}
         >
+            <PriceFiles files={c} name={c.partyName || 'Client'} />
             <div className="sheet-wrap client-sheet">
                 <table className="sheet">
                     <thead>
@@ -78,9 +82,7 @@ export default function ClientView({ client: c, onClose, onEdit, onDelete }) {
                         <Row n={12} label="Address">{c.place}</Row>
                         <Row n={13} label="Call Date">{c.callDateText}</Row>
                         <Row n={14} label="Party Visits">{c.visitDate && <VisitList value={c.visitDate} formatDate={formatDate} />}</Row>
-                        <Row n={15} label="By Sir Price Details">{c.sirFiles && <ImageThumbs images={c.sirImages} size={80} />}</Row>
-                        <Row n={16} label="Price Images">{c.priceFiles && <ImageThumbs images={c.priceImages} size={80} />}</Row>
-                        <Row n={17} label="Notes">{c.notes}</Row>
+                        <Row n={15} label="Notes">{c.notes}</Row>
                     </tbody>
                 </table>
             </div>

@@ -47,7 +47,7 @@ function clean(body) {
 const handler = (fn) => (req, res, next) => Promise.resolve(fn(req, res)).catch(next);
 
 router.get('/', handler(async (req, res) => {
-    const [rows] = await pool.query('SELECT * FROM our_websites ORDER BY created_at, name');
+    const [rows] = await pool.query('SELECT * FROM our_websites ORDER BY DATE(created_at) DESC, created_at, name');
     res.json(rows.map(toApi));
 }));
 

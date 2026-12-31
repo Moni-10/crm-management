@@ -20,8 +20,7 @@ export const eventTypeLabel = (id) => EVENT_TYPES.find((t) => t.id === id)?.labe
  *   parties / salespersons - options for the optional links
  */
 export default function EventModal({ event, defaults = {}, parties, salespersons, onClose, onSaved }) {
-    const [saved, setSaved] = useState(event || null); // the event as stored; the form stays open after a save
-    const editing = Boolean(saved);
+    const editing = Boolean(event);
     const [form, setForm] = useState(() => ({
         title: '', date: todayIso(), eventTime: '', eventType: 'meeting', partyId: '', salespersonId: '', notes: '', status: 'scheduled',
         ...defaults,
@@ -40,9 +39,8 @@ export default function EventModal({ event, defaults = {}, parties, salespersons
             const record = editing ? await eventsApi.update(form) : await eventsApi.create(form);
             showToast(editing ? 'Event updated' : 'Event added');
             const stored = { ...form, ...(record || {}) };
-            setSaved(stored);
-            setForm(stored);
             onSaved(stored);
+            onClose();
         } catch (err) {
             showToast(err.message || 'Could not save the event', 'error');
         } finally {

@@ -534,7 +534,7 @@ export default function VisitingCards() {
                         <CardScanner onSaved={() => reload({ silent: true })} onDelete={canDelete(user, 'cards') ? remove : null} />
                     </div>
                     <div id="card-add-form" hidden={addMode !== 'form'}>
-                        <CardForm salespersons={salespersons} onSaved={() => reload({ silent: true })} />
+                        <CardForm salespersons={salespersons} onSaved={() => { openTab(''); reload({ silent: true }); }} />
                     </div>
                 </>
             )}

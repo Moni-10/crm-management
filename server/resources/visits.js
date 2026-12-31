@@ -59,7 +59,7 @@ export const visits = createCrud({
         { key: 'location', col: 'location' },
         { key: 'photo', col: 'photo' } // small JPEG as a data URL
     ],
-    orderBy: 't.visit_date DESC, t.visit_time DESC, t.sno DESC',
+    orderBy: 't.created_at DESC, t.visit_date DESC, t.visit_time DESC, t.sno DESC',
     searchCols: ['t.name', 't.salesperson', 't.mobile', 't.whatsapp', 't.email', 't.location'],
     // The serial number is given once and never changes.
     afterSave: (conn, id) => conn.query(

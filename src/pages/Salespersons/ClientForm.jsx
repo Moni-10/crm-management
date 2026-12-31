@@ -28,9 +28,9 @@ const toForm = (record) => {
 
 /**
  * Add / view / edit one client.
- *   Add: Save stores the client and the form stays open showing it, with Edit and Delete.
- *   Edit: Cancel puts back the saved values; Save changes stores them.
- *   onSaved({ keepOpen })  - after every save or Excel upload (refresh the list)
+ *   Add: Save stores the client and closes the form.
+ *   Edit: Cancel puts back the saved values; Save changes stores them and closes the form.
+ *   onSaved(record)        - after every save (refresh the list)
  *   onDelete(client)       - optional; asks for confirmation itself, resolves true when deleted
  *   salesperson            - the salesperson the client is saved under; leave it out and pass
  *   store                  - { create(payload), update(payload), hint, note } saves somewhere else than Calling Data
@@ -158,10 +158,8 @@ export default function ClientForm({ client, salesperson, salespersons, onClose,
             const { create, update } = store || callsApi;
             const record = editing ? await update({ ...payload, id: saved.id }) : await create(payload);
             showToast(editing ? (store?.saved || 'Client updated') : store ? (store.added || 'Party added') : `Client added for ${payload.handledBy}`);
-            setSaved(record);
-            setForm(toForm(record));
-            setViewing(true);
-            onSaved({ keepOpen: true });
+            onSaved(record);
+            onClose();
         } catch (error) {
             showToast(error.message || 'Could not save', 'error');
         } finally {
@@ -217,6 +215,12 @@ export default function ClientForm({ client, salesperson, salespersons, onClose,
                     <button type="button" className="btn btn-sm btn-primary" onClick={addVisitToExisting}><CalendarPlus size={15} /> Add today's visit to this party</button>
                 </div>
             )}
+
+            <h4 className="client-form-section">Price images</h4>
+            <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', alignItems: 'start' }}>
+                <PriceImagesUpload label="Upload image (By Sir Price Details)" hint="Image, PDF, Excel, Word or any other file (8 MB each). It is only shown, not read." values={form.sirImages} onChange={(list) => setForm((f) => ({ ...f, sirImages: list }))} />
+                <PriceImagesUpload hint="Image, PDF, Excel, Word or any other file (8 MB each). It is only shown, not read." values={form.priceImages} onChange={(list) => setForm((f) => ({ ...f, priceImages: list }))} />
+            </div>
 
             <h4 className="client-form-section">Client</h4>
             <div className="form-grid">
@@ -290,10 +294,6 @@ export default function ClientForm({ client, salesperson, salespersons, onClose,
                 <Field label="Notes" htmlFor="cl-notes" className="span-2">
                     <textarea id="cl-notes" className="textarea" value={form.notes} onChange={set('notes')} placeholder="What did the client ask for? Price, delivery, follow-up date…" />
                 </Field>
-            </div>
-            <div style={{ marginTop: 12, display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', alignItems: 'start' }}>
-                <PriceImagesUpload label="Upload image (By Sir Price Details)" hint="Image, PDF, Excel, Word or any other file (8 MB each). It is only shown, not read." values={form.sirImages} onChange={(list) => setForm((f) => ({ ...f, sirImages: list }))} />
-                <PriceImagesUpload hint="Image, PDF, Excel, Word or any other file (8 MB each). It is only shown, not read." values={form.priceImages} onChange={(list) => setForm((f) => ({ ...f, priceImages: list }))} />
             </div>
             </fieldset>
             {store ? <p className="client-form-note">{store.note}</p> : spName && <p className="client-form-note">Saved under <b>{spName}</b>.</p>}

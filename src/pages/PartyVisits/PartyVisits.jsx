@@ -126,9 +126,8 @@ function VisitForm({ visit, onClose, onSaved }) {
             const payload = { ...form, mobile: joinList(toList(form.mobile)), whatsapp: joinList(toList(form.whatsapp)), email: joinList(toList(form.email)) };
             const record = editing ? await visitsApi.update(payload) : await visitsApi.create(payload);
             showToast(editing ? 'Visit updated' : 'Visit added');
-            // The form stays open on the saved record, so the next save updates it.
-            if (record?.id) setForm((f) => ({ ...f, id: record.id }));
             onSaved(record);
+            onClose();
         } catch (err) {
             showToast(err.message || 'Could not save', 'error');
         } finally {
@@ -450,7 +449,7 @@ export default function PartyVisits() {
                 <VisitForm
                     visit={editing === 'new' ? null : editing}
                     onClose={() => setEditing(null)}
-                    onSaved={(record) => { if (record) setEditing(record); reload({ silent: true }); }}
+                    onSaved={() => reload({ silent: true })}
                 />
             )}
             {showBulk && (

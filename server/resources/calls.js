@@ -36,6 +36,6 @@ export const calls = createCrud({
     nameOf: (r) => r.partyName,
     fields: callFields,
     // Newest call first
-    orderBy: 't.call_date DESC, t.call_time DESC, t.created_at DESC',
+    orderBy: 't.created_at DESC, t.call_date DESC, t.call_time DESC',
     searchCols: ['t.party_name', 't.nickname', 't.contact_person', 't.mobile', 't.whatsapp', 't.city']
 });

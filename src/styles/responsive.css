@@ -49,6 +49,13 @@
     .sheet td.sheet-actions .icon-btn { min-width: 36px; min-height: 36px; width: 36px; height: 36px; }
     .sheet td.sheet-actions .icon-btn + .icon-btn { margin-left: 0; }
 
+    /* Details of one record: small number and name columns, the rest of the width for the value. */
+    .client-sheet .sheet { table-layout: fixed; }
+    .client-sheet .sheet th, .client-sheet .sheet td { padding: 9px 10px; }
+    .client-sheet .sheet .sheet-sno { width: 32px; min-width: 32px; padding-left: 2px; padding-right: 2px; font-size: 12px; }
+    .client-sheet .sheet th:not(.sheet-sno) { width: 31%; font-size: 13px; white-space: normal; overflow-wrap: break-word; }
+    .client-sheet .sheet thead th:last-child { width: auto; }
+
     /* Salesperson page */
     .sp-hero-main > * { min-width: 0; }
     .sp-hero-contacts a { overflow-wrap: anywhere; min-width: 0; }

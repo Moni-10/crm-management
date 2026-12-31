@@ -32,9 +32,8 @@ function MachineForm({ machine, parties, onClose, onSaved }) {
             payload.quantity = Number(payload.quantity) || 1;
             const record = editing ? await machinesApi.update({ ...payload, id: machine.id }) : await machinesApi.create(payload);
             showToast(editing ? 'Machine updated' : 'Machine added');
-            // The form stays open on the saved record, so the next save updates it.
-            if (record?.id) setForm((f) => ({ ...f, id: record.id }));
             onSaved(record);
+            onClose();
         } catch (err) {
             showToast(err.message || 'Could not save', 'error');
         } finally {
@@ -245,7 +244,7 @@ export default function Machines() {
                     machine={formMachine === true ? null : formMachine}
                     parties={data?.parties || []}
                     onClose={() => setFormMachine(false)}
-                    onSaved={(record) => { if (record) setFormMachine(record); reload({ silent: true }); }}
+                    onSaved={() => reload({ silent: true })}
                 />
             )}
             {showBulk && (

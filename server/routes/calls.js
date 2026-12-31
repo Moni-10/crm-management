@@ -58,7 +58,7 @@ router.get('/query', requirePermission('calls', 'view'), handler(async (req, res
     const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM calls ${sql}`, params);
     const [rows] = await pool.query(
         `SELECT * FROM calls ${sql}
-         ORDER BY call_date IS NULL, call_date DESC, call_time DESC, created_at DESC
+         ORDER BY created_at DESC, call_date IS NULL, call_date DESC, call_time DESC
          LIMIT ? OFFSET ?`,
         [...params, pageSize, (page - 1) * pageSize]
     );

@@ -12,6 +12,6 @@ export const websites = createCrud({
     entity: 'website',
     nameOf: (r) => r.name,
     fields: websiteFields,
-    orderBy: 't.name',
+    orderBy: 't.created_at DESC, t.name',
     searchCols: ['t.name', 't.url', 't.notes']
 });

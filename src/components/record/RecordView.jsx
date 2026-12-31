@@ -1,12 +1,16 @@
-import { FileDown, Pencil, Printer, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Pencil, Printer, Trash2 } from 'lucide-react';
 import { useCompany } from '../../context/CompanyContext';
 import { printRecordPdf } from '../../utils/printHtml';
-import { ContactLinks } from '../contact/ContactInputs';
+import { ContactLinks, PriceFiles } from '../contact/ContactInputs';
 import { Modal } from '../ui';
+import DownloadMenu from '../ui/DownloadMenu';
+import { useRecordDownload } from './useRecordDownload';
 
 // Read-only view of one record, laid out like a spreadsheet: # | Field | Value.
 //   rows: [{ label, value, kind? }] - kind 'tel' | 'wa' | 'mail' | 'web' makes the value clickable;
 //         value can also be a React node.
+//   files: the record's price pictures, { sirImages, priceImages } or a function that loads them; shown on top.
 
 const filled = (v) => v !== null && v !== undefined && v !== '' && v !== false;
 
@@ -17,13 +21,25 @@ function Value({ value, kind }) {
     return value;
 }
 
-export default function RecordView({ title, rows, onClose, onEdit, onDelete }) {
+export default function RecordView({ title, rows, files, onClose, onEdit, onDelete }) {
     const { company } = useCompany();
-    const downloadPdf = () => printRecordPdf({
+    const toLoad = typeof files === 'function';
+    const [loaded, setLoaded] = useState({ files: toLoad ? null : files, error: '' });
+    useEffect(() => {
+        if (typeof files !== 'function') return undefined;
+        let stale = false;
+        files().then((found) => { if (!stale) setLoaded({ files: found || {}, error: '' }); }, (err) => { if (!stale) setLoaded({ files: {}, error: `The images could not be loaded: ${err.message}` }); });
+        return () => { stale = true; };
+        // Loaded once, when the window opens.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    const details = () => ({
         title,
         company,
-        rows: rows.map((r) => ({ label: r.label, value: typeof r.value === 'string' || typeof r.value === 'number' ? r.value : '' }))
+        rows: rows.map((r) => ({ label: r.label, value: typeof r.value === 'string' || typeof r.value === 'number' ? r.value : '' })),
+        images: [{ label: 'By Sir Price Details', list: loaded.files?.sirImages }, { label: 'Price Images', list: loaded.files?.priceImages }]
     });
+    const { download, busy } = useRecordDownload(details);
     return (
         <Modal
             size="lg"
@@ -36,13 +52,14 @@ export default function RecordView({ title, rows, onClose, onEdit, onDelete }) {
                             <Trash2 /> Delete
                         </button>
                     )}
-                    <button type="button" className="btn" onClick={downloadPdf} title="Print these details"><Printer /> Print</button>
-                    <button type="button" className="btn" onClick={downloadPdf} title="Opens the print window: choose Save as PDF"><FileDown /> Download PDF</button>
+                    <button type="button" className="btn" onClick={() => printRecordPdf(details())} title="Print these details"><Printer /> Print</button>
+                    <DownloadMenu only={['pdf', 'png', 'jpg', 'word']} up onPick={download} busy={busy} disabled={busy || (toLoad && !loaded.files)} />
                     <button type="button" className="btn" onClick={onClose}>Close</button>
                     {onEdit && <button type="button" className="btn btn-primary" onClick={onEdit}><Pencil /> Edit</button>}
                 </>
             )}
         >
+            {files && <PriceFiles files={loaded.files} name={title} loading={!loaded.files} error={loaded.error} />}
             <div className="sheet-wrap client-sheet">
                 <table className="sheet">
                     <thead>

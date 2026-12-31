@@ -45,6 +45,7 @@ const LIST_COLUMNS = [
 const EXCEL_PREVIEW = 50; // Excel-data rows shown under the parties while searching
 
 const SORTS = {
+    createdAt: (p) => p.createdAt || '',
     partyName: (p) => (p.partyName || '').toLowerCase(),
     companyName: (p) => p.companyName.toLowerCase(),
     salespersonName: (p) => (p.salespersonName || '').toLowerCase(),
@@ -93,7 +94,7 @@ const lower = (v) => String(v || '').trim().toLowerCase();
 const clientToRow = (c, person) => {
     const machines = splitList(c.machineInterest).map((name) => ({ name }));
     return {
-        id: `client-${c.id}`, clientId: c.id, call: c, salespersonId: person.id, kind: 'client', source: SALESPERSON_CLIENT,
+        id: `client-${c.id}`, clientId: c.id, call: c, salespersonId: person.id, kind: 'client', source: SALESPERSON_CLIENT, createdAt: c.createdAt,
         companyName: c.partyName || '', partyName: c.contactPerson || '', partyNickname: c.nickname || '',
         primaryMobile: splitList(c.mobileNumber)[0] || '', alternativeMobile: splitList(c.mobileNumber).slice(1).join(', '),
         whatsappNumber: c.whatsappNumber || '', email: c.email || '', city: c.city || '', state: c.state || '', address: c.address || '',
@@ -140,7 +141,7 @@ export default function Parties() {
     const [query, setQuery] = useState('');
     const columnFilter = useColumnFilters();
     const { filters } = columnFilter;
-    const [sort, setSort] = useState({ key: 'companyName', dir: 'asc' });
+    const [sort, setSort] = useState({ key: 'createdAt', dir: 'desc' }); // what was added last stands first
     // false = closed, true = add, object = edit
     const [formParty, setFormParty] = useState(false);
     const [viewing, setViewing] = useState(null); // row whose details are open (read-only)
@@ -181,7 +182,7 @@ export default function Parties() {
         return [...(parties || [])].sort((a, b) => {
             const x = getter(a); const y = getter(b);
             const result = typeof x === 'number' ? x - y : String(x).localeCompare(String(y));
-            return sort.dir === 'asc' ? result : -result;
+            return (sort.dir === 'asc' ? result : -result) || a.companyName.localeCompare(b.companyName);
         }).map((p, i) => ({ ...p, sno: i + 1 }));
     }, [parties, sort]);
 
@@ -453,6 +454,7 @@ export default function Parties() {
                 <RecordView
                     title={viewing.companyName}
                     rows={partyDetails(viewing)}
+                    files={viewing.kind === 'client' ? viewing.call : undefined}
                     onClose={() => setViewing(null)}
                     onEdit={(viewing.kind === 'client' ? canEdit(user, 'calls', viewing.call) : canEdit(user, 'parties', viewing))
                         ? () => { const v = viewing; setViewing(null); if (v.kind === 'client') setFormClient(v.call); else setFormParty(v); } : null}

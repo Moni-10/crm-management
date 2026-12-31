@@ -671,6 +671,7 @@ export default function ImportedData({ api, title, fileBase, ownFile = '' }) {
                 <RecordView
                     title={nameOf(viewing)}
                     rows={detailsOf(viewing)}
+                    files={cellValue(viewing.data, FILES) ? () => api.rowFiles(viewing.id) : {}}
                     onClose={() => setViewing(null)}
                     onEdit={isAdmin(user) ? () => { const v = viewing; setViewing(null); openEditModal(v); } : null}
                     onDelete={isAdmin(user) ? () => { const v = viewing; setViewing(null); handleDeleteRow(v.id); } : null}

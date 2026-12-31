@@ -43,11 +43,10 @@ const EMPTY_MACHINE = { name: '', category: '', model: '', quantity: 1, purchase
  * Add / edit a party, including the machines it has bought.
  *   party        - existing party (with its machines) when editing, null when adding
  *   salespersons - options for the "Assigned salesperson" select
- *   onSaved      - called after everything is saved (the form stays open showing the saved party)
+ *   onSaved      - called after everything is saved (the form then closes by itself)
  */
-export default function PartyForm({ party: initialParty, salespersons, onClose, onSaved }) {
+export default function PartyForm({ party, salespersons, onClose, onSaved }) {
     const { user } = useAuth();
-    const [party, setParty] = useState(initialParty || null); // the party as stored
     const editing = Boolean(party);
     // A member's party can hold machines someone else added: show those, but leave them alone.
     const machineLocked = (m) => Boolean(m.id) && !canEdit(user, 'parties', m);
@@ -149,11 +148,8 @@ export default function PartyForm({ party: initialParty, salespersons, onClose, 
                 : await partiesApi.create(payload);
             await saveMachines(saved.id);
             showToast(editing ? 'Party updated' : 'Party added');
-            // Stay open on the stored party (with machine ids), so the next save updates it.
-            const stored = await partiesApi.get(saved.id).catch(() => ({ ...saved, machines: party?.machines || [] }));
-            setParty(stored);
-            setMachines((stored.machines || []).map((m) => ({ ...m })));
-            onSaved(stored);
+            onSaved(saved);
+            onClose();
         } catch (error) {
             showToast(error.message || 'Could not save the party', 'error');
         } finally {

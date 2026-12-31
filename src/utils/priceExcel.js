@@ -53,15 +53,6 @@ export function letterheadHtml(lines, contact = 'AZADVINDER SINGH<br>CALL US:- 9
 <div class="ph"><img class="ph-logo" src="/quotation-images/mmw-logo.png" alt=""><div class="ph-lines">${rest.map((line) => (/ISO 9001/i.test(line) ? `<p class="ph-iso">${escape(line)}</p>` : lineHtml(line))).join('')}</div></div>`;
 }
 
-// The letterhead of one of our companies. The first one has its own lines, like on the price Excels.
-export function companyHead(company) {
-    if (!company || company.id === 1) return letterheadHtml(STANDARD_HEAD);
-    const joined = (text, sign) => String(text || '').split('\n').map((t) => t.trim().replace(/,$/, '')).filter(Boolean).join(sign);
-    const logo = /^data:image\/(png|jpeg|webp|gif);/.test(company.logo || '') ? `<img class="ph-logo" src="${company.logo}" alt="">` : `<p class="ph-short">${escape(company.shortName || '')}</p>`;
-    const lines = [joined(company.tagline, ' '), joined(company.address, ', '), joined(company.phones, ', '), [company.email && `E-MAIL : ${company.email}`, company.website && `WEB SITE : ${company.website}`].filter(Boolean).join(',  ')].filter(Boolean);
-    return `<div class="ph-contact">AZADVINDER SINGH<br>CALL US:- 9999778804</div>${company.gstin ? `<p class="ph-gst">GST NO :- ${escape(company.gstin)}</p>` : ''}<p class="ph-name">${escape(company.name)}</p><div class="ph">${logo}<div class="ph-lines">${lines.map((line) => `<p>${escape(line)}</p>`).join('')}</div></div>`;
-}
-
 // A price list written in Word: { text, tables } of readWord() -> { title, body }. Tables stay tables.
 export function priceListFromWord({ text, tables }) {
     const found = [];

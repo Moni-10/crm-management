@@ -53,7 +53,7 @@ export default function importDataRoutes(table) {
 
     // Import Excel data (admin only). Big sheets arrive in parts: `offset` is the position of the
     // part's first row. The first part (offset 0) replaces the sheet, later parts are added to it.
-    // `append: true` adds rows after the existing ones instead (Add New).
+    // `append: true` adds rows above the existing ones instead (Add New): they get the numbers 0, -1, ...
     router.post('/import', requireAdmin, async (req, res, next) => {
         const { rows, sheetName, append = false } = req.body;
         const offset = Number(req.body.offset) || 0;
@@ -68,8 +68,8 @@ export default function importDataRoutes(table) {
 
             let start = offset;
             if (append) {
-                const [[{ last }]] = await conn.query(`SELECT COALESCE(MAX(\`row_number\`), 0) AS last FROM ${table} WHERE sheet_name = ?`, [sheetName]);
-                start = last;
+                const [[{ first }]] = await conn.query(`SELECT LEAST(COALESCE(MIN(\`row_number\`), 1), 1) AS first FROM ${table} WHERE sheet_name = ?`, [sheetName]);
+                start = first - rows.length - 1;
             } else if (offset === 0) {
                 await conn.query(FILES_OF_SHEET(table), [sheetName]);
                 await conn.query(`DELETE FROM ${table} WHERE sheet_name = ?`, [sheetName]);

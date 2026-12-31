@@ -24,6 +24,8 @@ body { color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact
 .page .ph-short { flex: none; min-width: 37mm; font-size: 30pt; line-height: 1.2; text-align: center; color: #d7191c; }
 .page .ph-iso { font-size: 10pt; text-decoration: underline; }
 .page h1 { margin: 2mm 0 2mm; font-size: var(--title); line-height: 1.12; text-align: center; }
+.page .ph span[style*="background-color"], .page .ph-gst span[style*="background-color"] { display: inline-block; margin: 0.3mm 0; border-radius: 2.5mm; }
+.page h1[style*="background-color"] { width: fit-content; max-width: 100%; margin-left: auto; margin-right: auto; padding: 1.5mm 8mm; border: 0.5mm solid #000; border-radius: 4mm; }
 .page table { width: 100%; margin: 0 0 2mm; border-collapse: collapse; table-layout: fixed; }
 .page td { padding: 0.32em 0.25em; border: 0 solid #000; border-width: 1px; vertical-align: middle; text-align: center; white-space: pre-wrap; overflow-wrap: break-word; }
 .page.measure { min-height: 0; }
@@ -141,36 +143,10 @@ export function roundLogo(image) {
 /** The company name at the top of the sheet, '' without a letterhead. It is also the watermark. */
 export const nameOnSheet = (body) => new DOMParser().parseFromString(body, 'text/html').querySelector('.ph-name')?.textContent || '';
 
-// How the sheet is shown and printed, kept on this computer.
+// How the sheet is shown and printed.
 //   onePage - text small enough for one page
 //   offsetX, offsetY - mm;  size - largest text size in percent
 export const DEFAULT_VIEW = { onePage: true, offsetX: 0, offsetY: 0, size: 100 };
-const VIEW_KEY = 'priceListView';
-export function loadView() {
-    try {
-        return { ...DEFAULT_VIEW, ...JSON.parse(localStorage.getItem(VIEW_KEY)) };
-    } catch {
-        return { ...DEFAULT_VIEW };
-    }
-}
-export function saveView(view) {
-    try { localStorage.setItem(VIEW_KEY, JSON.stringify(view)); } catch { /* only for this visit then */ }
-}
-
-// The same price list with the letterhead of another of our companies. The name to call at the top right stays.
-export function withLetterhead(body, headHtml) {
-    const page = new DOMParser().parseFromString(cleanHtml(body), 'text/html').body;
-    const head = new DOMParser().parseFromString(headHtml, 'text/html').body;
-    const contact = page.querySelector('.ph-contact');
-    if (contact) head.querySelector('.ph-contact')?.replaceWith(contact);
-    page.querySelectorAll('.ph, .ph-gst, .ph-name').forEach((e) => e.remove());
-    return cleanHtml(head.innerHTML + page.innerHTML);
-}
-export const companyOnSheet = (body, companies) => {
-    const plain = (text) => String(text || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const name = plain(new DOMParser().parseFromString(body, 'text/html').querySelector('.ph-name')?.textContent);
-    return companies.find((c) => name && name.startsWith(plain(c.name)))?.id || '';
-};
 
 export const buildPriceHtml = (list, { editable = false, view = DEFAULT_VIEW } = {}) => `<!DOCTYPE html>
 <html><head><meta charset="UTF-8"><title>${escapeHtml(list.title || 'Price list')}</title><style>${STYLES}${watermarkCss('.page', nameOnSheet(list.body))}</style></head>
@@ -196,8 +172,9 @@ export async function pageCanvas(frame) {
     picture.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><foreignObject width="100%" height="100%">${markup}</foreignObject></svg>`)}`;
     await picture.decode();
     const canvas = document.createElement('canvas');
-    canvas.width = width * 2.5;
-    canvas.height = height * 2.5;
+    const scale = Math.min(2.5, 16000 / height); // browsers draw nothing on a taller picture
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
     const context = canvas.getContext('2d');
     context.fillStyle = '#fff';
     context.fillRect(0, 0, canvas.width, canvas.height);

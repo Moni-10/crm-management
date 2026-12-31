@@ -5,15 +5,15 @@ import { watermarkSvg } from '../components/quotation/watermark';
 // Downloads the open price list as a picture, PDF, Word or Excel file.
 //   frame - the iframe that shows the sheet;  name - file name without extension
 
-function saveBlob(blob, filename) {
+export function saveBlob(blob, filename) {
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
     link.download = filename;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 5000);
 }
-const blobOf = (canvas, type, quality) => new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The picture could not be made'))), type, quality));
-const fileName = (title) => title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'price-list';
+export const blobOf = (canvas, type, quality) => new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The picture could not be made'))), type, quality));
+export const fileName = (title) => title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'price-list';
 const escape = (text) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 /** The company name in its circle as a see-through A4 picture. -> Blob */
@@ -31,7 +31,7 @@ async function watermarkOf(page) {
 
 // ---------- PDF: every A4 page is one sharp picture of the sheet ----------
 
-async function pdfOf(canvas) {
+export async function pdfOf(canvas) {
     const pageHeight = Math.round(canvas.width * 297 / 210);
     const count = Math.max(1, Math.ceil((canvas.height - canvas.width * 0.01) / pageHeight));
     const pages = [];
@@ -135,6 +135,11 @@ async function wordOf(page, title) {
     const html = `<html xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${escape(title)}</title>
 <style>@page Section1 { size: 595.3pt 841.9pt; margin: 22pt; } div.Section1 { page: Section1; } body { font-family: Calibri, Arial, sans-serif; font-weight: bold; } p, h1 { margin: 0; }</style>
 </head><body><div class="Section1">${copy.innerHTML.replace('<i id="behind"></i>', () => behind)}</div></body></html>`;
+    return wordArchive(html, images);
+}
+
+// The page and its pictures in one file. images: [{ name, kind, data (base64) }], used in the page as src="name"
+export function wordArchive(html, images) {
     const line = '----=_PriceList';
     let utf8 = '';
     for (const byte of new TextEncoder().encode(html)) utf8 += String.fromCharCode(byte);

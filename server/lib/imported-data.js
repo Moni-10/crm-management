@@ -182,18 +182,26 @@ export async function searchImportedData(table, { q, sheetName, filters, page, p
     const columns = new Set();
     const sheetCounts = {}; // matches in every sheet, also when only one is shown
     const start = (page - 1) * pageSize;
-    let total = 0;
+    const added = []; // rows added with the form (numbered below 1) stand above the rows of every sheet
+    const imported = [];
     for (const sheet of all) {
         const matches = matchingRows(sheet, words, tests);
         sheetCounts[sheet.name] = matches.length;
         if (sheetName && sheet.name !== sheetName) continue;
 
         sheet.columns.forEach((c) => columns.add(c));
+        const first = matches.findIndex((row) => row.row_number >= 1);
+        const cut = first < 0 ? matches.length : first;
+        for (const row of matches.slice(0, cut)) added.push(row);
+        imported.push(cut ? matches.slice(cut) : matches);
+    }
+    let total = 0;
+    for (const rows of [added, ...imported]) {
         const from = Math.max(0, start - total);
         if (items.length < pageSize) {
-            for (const { text: _text, ...row } of matches.slice(from, from + pageSize - items.length)) items.push(row);
+            for (const { text: _text, ...row } of rows.slice(from, from + pageSize - items.length)) items.push(row);
         }
-        total += matches.length;
+        total += rows.length;
     }
 
     return { items, total, sheets: all.map((s) => s.name).reverse(), sheetCounts, columns: [...columns] };

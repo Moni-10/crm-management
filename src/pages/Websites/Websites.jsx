@@ -41,9 +41,8 @@ function WebsiteForm({ website, onClose, onSaved }) {
             const data = { ...form, name, url: form.url.trim() };
             const record = editing ? await websitesApi.update(data) : await websitesApi.create(data);
             showToast(editing ? 'Website updated' : 'Website added');
-            // The form stays open on the saved record, so the next save updates it.
-            if (record?.id) setForm((f) => ({ ...f, id: record.id }));
             onSaved(record);
+            onClose();
         } catch (err) {
             showToast(err.message || 'Could not save', 'error');
         } finally {
@@ -167,7 +166,7 @@ export default function Websites() {
                 <WebsiteForm
                     website={editing === 'new' ? null : editing}
                     onClose={() => setEditing(null)}
-                    onSaved={(record) => { if (record) setEditing(record); reload({ silent: true }); }}
+                    onSaved={() => reload({ silent: true })}
                 />
             )}
         </div>

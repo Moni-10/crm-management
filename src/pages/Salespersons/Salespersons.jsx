@@ -72,9 +72,8 @@ function SalespersonForm({ person, salespersons = [], onClose, onSaved }) {
             const payload = { fullName: form.fullName, nickname: form.nickname, mobile: joinList(toList(form.mobile)), whatsapp: joinList(toList(form.whatsapp)), email: joinList(toList(form.email)), department: form.department, photo: form.photo, notes: form.notes, teamLead: form.teamLead || null, sortOrder: form.sortOrder === '' ? null : form.sortOrder, hidden: form.hidden ? 1 : 0 };
             const record = editing ? await salespersonsApi.update({ ...payload, id: person.id }) : await salespersonsApi.create(payload);
             showToast(editing ? 'Salesperson updated' : 'Salesperson added');
-            // The form stays open on the saved record, so the next save updates it.
-            if (record?.id) setForm((f) => ({ ...f, id: record.id }));
             onSaved(record);
+            onClose();
         } catch (error) {
             showToast(error.message || 'Could not save', 'error');
         } finally {
@@ -330,7 +329,7 @@ export default function Salespersons() {
                     person={formPerson === true ? null : formPerson}
                     salespersons={salespersons || []}
                     onClose={() => setFormPerson(false)}
-                    onSaved={(record) => { if (record) setFormPerson(record); reload({ silent: true }); }}
+                    onSaved={() => reload({ silent: true })}
                 />
             )}
             {showBulk && (

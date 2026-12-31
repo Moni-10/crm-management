@@ -9,8 +9,10 @@ const KINDS = [
     ['excel', 'Excel (.xlsx)', FileSpreadsheet, '#1d6f42']
 ];
 
-/** "Download" button of a price list with a choice of file formats. onPick(kind) */
-export default function PriceDownload({ onPick, busy, disabled }) {
+/** "Download" button with a choice of file formats.
+ *   onPick(kind);  only - the kinds to offer, in this order (all when left out);  up - the menu opens upwards */
+export default function DownloadMenu({ onPick, busy, disabled, only, up }) {
+    const kinds = only ? only.map((kind) => KINDS.find(([k]) => k === kind)) : KINDS;
     const [open, setOpen] = useState(false);
     const box = useRef(null);
     useEffect(() => {
@@ -33,8 +35,8 @@ export default function PriceDownload({ onPick, busy, disabled }) {
                 {busy ? <Loader2 className="spin" /> : <Download />} Download <ChevronDown style={{ width: 14, height: 14 }} />
             </button>
             {open && (
-                <div className="menu" role="menu">
-                    {KINDS.map(([kind, label, Icon, color]) => (
+                <div className={`menu ${up ? 'up' : ''}`} role="menu">
+                    {kinds.map(([kind, label, Icon, color]) => (
                         <button key={kind} type="button" className="menu-item" role="menuitem" onClick={() => { setOpen(false); onPick(kind); }}><Icon style={{ color }} /> {label}</button>
                     ))}
                 </div>

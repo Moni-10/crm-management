@@ -70,7 +70,7 @@ const enquiryDetails = (e) => [
         { label: 'Visited by', value: e.visitedBy },
         { label: 'Party visits', value: splitList(e.visits).map(formatDate).join(', ') },
         { label: 'Notes', value: e.notes },
-        { label: 'Files', value: e.filesCount ? `${e.filesCount} (press Edit to see them)` : '' }
+        { label: 'Files', value: e.filesCount || '' }
     ].filter((row) => row.value)
 ];
 const EXPORT_COLUMNS = [{ key: 'sno', label: 'S.No', type: 'number' }, ...ENQUIRY_COLUMNS];
@@ -156,7 +156,7 @@ export default function WebsiteEnquiries() {
     const [query, setQuery] = useState(() => searchParams.get('q') || '');
     useLinkedSearch(setQuery);
     const columnFilter = useColumnFilters();
-    const [newestFirst, setNewestFirst] = useState(false);
+    const [newestFirst, setNewestFirst] = useState(true);
     const [editing, setEditing] = useState(null); // the form's record, {} = Add New
     const [viewing, setViewing] = useState(null); // enquiry whose details are open (read-only)
     const [showBulk, setShowBulk] = useState(null); // 'excel' or 'word' while the import is open
@@ -364,6 +364,7 @@ export default function WebsiteEnquiries() {
                 <RecordView
                     title={`Website enquiry ${viewing.sno ? `#${viewing.sno}` : ''} ${viewing.name || ''}`.trim()}
                     rows={enquiryDetails(viewing)}
+                    files={viewing.filesCount ? () => enquiriesApi.files(viewing.id) : {}}
                     onClose={() => setViewing(null)}
                     onEdit={canEdit(user, 'enquiries', viewing) ? () => { openForm(viewing); setViewing(null); } : null}
                     onDelete={canDelete(user, 'enquiries') ? () => { const v = viewing; setViewing(null); remove(v); } : null}

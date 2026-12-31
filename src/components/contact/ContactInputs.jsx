@@ -263,6 +263,17 @@ const toBlobUrl = (dataUrl) => {
     return URL.createObjectURL(new Blob([bytes], { type }));
 };
 
+// The picture's own name, or `base` with the right ending (camera pictures are saved without a name).
+const ENDINGS = { jpeg: 'jpg', 'svg+xml': 'svg', plain: 'txt' };
+function downloadFile(src, base) {
+    const type = /^data:[^/;,]+\/([^;,]+)/.exec(String(src))?.[1] || '';
+    const a = document.createElement('a');
+    a.href = toBlobUrl(src);
+    a.download = fileNameOf(src) || `${base.replace(/[\\/:*?"<>|]+/g, ' ').trim()}.${ENDINGS[type] || (/^[a-z0-9]{2,5}$/.test(type) ? type : 'bin')}`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
 // Big view of one file: pictures and PDFs shown, other files offered to open / download. ✕, Esc or a click outside closes.
 function FileViewer({ list, index, onIndex, onClose }) {
     const src = list[index];
@@ -284,13 +295,7 @@ function FileViewer({ list, index, onIndex, onClose }) {
         window.addEventListener('keydown', key);
         return () => window.removeEventListener('keydown', key);
     }, [index, list.length, onClose, onIndex]);
-    const download = () => {
-        const a = document.createElement('a');
-        a.href = toBlobUrl(src);
-        a.download = fileNameOf(src) || `file-${index + 1}`;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    };
+    const download = () => downloadFile(src, `file-${index + 1}`);
     const navBtn = { position: 'absolute', top: '50%', transform: 'translateY(-50%)', width: 44, height: 44, borderRadius: '50%', border: 0, background: 'rgba(255,255,255,.92)', color: '#0f172a', display: 'grid', placeItems: 'center', cursor: 'pointer', boxShadow: '0 2px 8px rgba(0,0,0,.3)' };
     return createPortal(
         <div role="dialog" aria-modal="true" aria-label="File preview" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} onClick={(e) => e.stopPropagation()}
@@ -322,14 +327,15 @@ function FileViewer({ list, index, onIndex, onClose }) {
     );
 }
 
-export function ImageThumbs({ images, size = 64, onRemove, max }) {
+// only = show just this one of the list (the big view still goes through all of them).
+export function ImageThumbs({ images, size = 64, onRemove, max, only }) {
     const [viewing, setViewing] = useState(null);
     const list = Array.isArray(images) ? images : [];
     if (list.length === 0) return null;
     const shown = max ? list.slice(0, max) : list;
     return (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-            {shown.map((src, i) => (
+            {shown.map((src, i) => (only !== undefined && i !== only ? null : (
                 <div key={i} style={{ position: 'relative' }}>
                     <button type="button" onClick={(e) => { e.stopPropagation(); setViewing(i); }} title={fileNameOf(src) ? `View ${fileNameOf(src)}` : 'View'} aria-label={`View file ${i + 1}`}
                         style={{ width: size, height: size, padding: 0, border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden', background: 'var(--surface-2)', cursor: 'zoom-in', display: 'grid', placeItems: 'center' }}>
@@ -340,10 +346,45 @@ export function ImageThumbs({ images, size = 64, onRemove, max }) {
                             style={{ position: 'absolute', top: -8, right: -8, background: 'var(--surface)', borderRadius: '50%', boxShadow: '0 1px 3px rgba(0,0,0,.2)' }}><X size={12} /></button>
                     )}
                 </div>
-            ))}
+            )))}
             {max && list.length > max && <button type="button" className="btn btn-sm" onClick={(e) => { e.stopPropagation(); setViewing(max); }}>+{list.length - max}</button>}
             {viewing !== null && list[viewing] && <FileViewer list={list} index={viewing} onIndex={setViewing} onClose={() => setViewing(null)} />}
         </div>
+    );
+}
+
+/**
+ * The saved price files of a record: "By Sir Price Details" and "Price Images", each picture with its own
+ * Download button and one button for all of a group.
+ *   files - { sirImages, priceImages };  name - used for pictures saved without a file name
+ */
+export function PriceFiles({ files, name = 'Price', loading = false, error = '' }) {
+    const groups = [['By Sir Price Details', files?.sirImages], ['Price Images', files?.priceImages]].map(([label, list]) => ({ label, list: Array.isArray(list) ? list : [] }));
+    const base = (label, i) => `${name} - ${label} ${i + 1}`;
+    // One after the other: browsers drop downloads started at the same moment.
+    const downloadAll = ({ label, list }) => list.forEach((src, i) => setTimeout(() => downloadFile(src, base(label, i)), i * 350));
+    return (
+        <section className="price-files" aria-label="Price images">
+            {error && <p className="alert error" role="alert"><span>{error}</span></p>}
+            {groups.map((group) => (
+                <div className="price-files-group" key={group.label}>
+                    <div className="price-files-head">
+                        <strong>{group.label}{group.list.length > 0 && ` (${group.list.length})`}</strong>
+                        {group.list.length > 1 && <button type="button" className="btn btn-sm" onClick={() => downloadAll(group)}><Download /> Download all</button>}
+                    </div>
+                    {group.list.length === 0 ? <span className="muted">{loading ? 'Loading...' : 'No image added'}</span> : (
+                        <div className="price-files-list">
+                            {group.list.map((src, i) => (
+                                <div className="price-file" key={i}>
+                                    <ImageThumbs images={group.list} only={i} size={96} />
+                                    <button type="button" className="btn btn-sm" onClick={() => downloadFile(src, base(group.label, i))} title={fileNameOf(src) || undefined} aria-label={`Download ${group.label} ${i + 1}`}><Download /> Download</button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            ))}
+        </section>
     );
 }
 

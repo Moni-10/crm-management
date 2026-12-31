@@ -497,3 +497,18 @@ table { border-collapse: collapse; width: 100%; }
 .client-share-quote .menu-item { gap: 5px; }
 .client-share-menu .menu-item svg { flex-shrink: 0; }
 .client-share-menu { min-width: 300px; }
+
+/* Price pictures on top of a record's details */
+.price-files { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; margin-bottom: 16px; }
+.price-files > .alert { grid-column: 1 / -1; margin: 0; }
+.price-files-group { min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); font-size: 14px; }
+.price-files-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; min-height: 32px; margin-bottom: 8px; }
+.price-files-list { display: flex; gap: 12px; flex-wrap: wrap; }
+.price-file { display: grid; justify-items: center; gap: 6px; }
+
+/* A menu that opens upwards (buttons at the bottom of a window) */
+.menu.up { top: auto; bottom: calc(100% + 6px); }
+.modal-foot .menu { min-width: 236px; }
+.modal-foot .menu-item { white-space: nowrap; }
+.menu-item svg { flex-shrink: 0; }
+@media (max-width: 640px) { .modal-foot { flex-wrap: wrap; } }

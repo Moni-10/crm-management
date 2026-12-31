@@ -452,7 +452,7 @@ export default function SalespersonDetail() {
                     client={formClient.id ? formClient : null}
                     salesperson={person}
                     onClose={closeForm}
-                    onSaved={(opts) => { if (!opts?.keepOpen) setFormClient(null); setTab('clients'); setRefreshKey((k) => k + 1); }}
+                    onSaved={() => { setTab('clients'); setRefreshKey((k) => k + 1); }}
                     onDelete={canDelete(user, 'calls') ? async (c) => { if (await removeClient(c)) setFormClient(null); } : null}
                 />
             )}
